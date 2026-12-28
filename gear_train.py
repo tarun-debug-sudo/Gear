@@ -122,6 +122,46 @@ def mesh_angle(driver_angle, driver, driven, driver_center, driven_center):
     return center_angle + 180.0 - driven_pitch / 2.0 + ratio * (center_angle - driver_angle)
 
 
+def project_point(point, origin=(0.0, -70.0), scale=1.0):
+    x, y, z = point
+    yaw = math.radians(45.0)
+    pitch = math.radians(35.0)
+    rotated_x = x * math.cos(yaw) - y * math.sin(yaw)
+    rotated_y = x * math.sin(yaw) + y * math.cos(yaw)
+    screen_x = rotated_x
+    screen_y = z * math.cos(pitch) - rotated_y * math.sin(pitch)
+    depth = rotated_y * math.cos(pitch) + z * math.sin(pitch)
+    return origin[0] + scale * screen_x, origin[1] - scale * screen_y, depth
+
+
+def box_faces(center, size):
+    cx, cy, cz = center
+    sx, sy, sz = (value / 2.0 for value in size)
+    x0, x1 = cx - sx, cx + sx
+    y0, y1 = cy - sy, cy + sy
+    z0, z1 = cz - sz, cz + sz
+    return [
+        [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0)],
+        [(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)],
+        [(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)],
+        [(x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)],
+        [(x0, y0, z0), (x0, y1, z0), (x0, y1, z1), (x0, y0, z1)],
+        [(x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)],
+    ]
+
+
+def circle_3d(center, radius, axis="z", steps=16):
+    cx, cy, cz = center
+    points = []
+    for index in range(steps):
+        angle = math.tau * index / steps
+        if axis == "x":
+            points.append((cx, cy + radius * math.cos(angle), cz + radius * math.sin(angle)))
+        else:
+            points.append((cx + radius * math.cos(angle), cy + radius * math.sin(angle), cz))
+    return points
+
+
 class GearApp:
     def __init__(self):
         import tkinter as tk
@@ -132,11 +172,12 @@ class GearApp:
         self.turtle = turtle
         self.Shape = Shape
         self.screen = turtle.Screen()
-        self.screen.title("Realistic Drag-and-Drop Gear Train")
+        self.screen.title("3D Engine with Draggable Timing Gears")
         self.screen.bgcolor(BACKGROUND)
         self.screen.setup(width=1000, height=700)
         self.screen.tracer(0)
         self.canvas = self.screen.getcanvas()
+        self.engine_origin = (0.0, -70.0)
         self.centers = assembled_centers(SPECS)
         self.positions = [list(point) for point in SCATTERED]
         self.targets = [list(point) for point in SCATTERED]
@@ -146,27 +187,21 @@ class GearApp:
         self.angles = self.compute_angles()
         self.speed = 45.0
         self.running = False
+        self.throttle = 0.0
+        self.pedal_pressed = False
         self.drag_index = None
         self.drag_offset = (0.0, 0.0)
         self.last_tick = time.monotonic()
         self.gears = []
         self.target_items = []
-        self.car_parts = []
-        self.car_rotors = []
-        self.pistons = []
-        self.rods = []
-        self.crank_pins = []
-        self.crank = None
-        self.car_active = False
-        self.car_assembled = False
-        self.car_start_time = 0.0
-        self.create_car()
         self.create_target_markers()
         self.create_gears()
         self.create_controls()
+        self.create_pedal()
         self.bind_mouse()
         self.update_assembly_state()
         self.apply_kinematics()
+        self.draw_engine()
 
     def compute_angles(self):
         angles = [self.master_angle]
@@ -242,371 +277,108 @@ class GearApp:
             gear.setheading(self.angles[index])
             self.gears.append(gear)
 
-    def canvas_points(self, points, offset=(0.0, 0.0)):
-        return [
-            coordinate
-            for x, y in points
-            for coordinate in (x + offset[0], -(y + offset[1]))
-        ]
+    def engine_polygon(self, commands, points, fill, outline, width=1):
+        projected = [project_point(point, self.engine_origin) for point in points]
+        depth = sum(point[2] for point in projected) / len(projected)
+        coordinates = [coordinate for point in projected for coordinate in point[:2]]
+        commands.append((depth, "polygon", coordinates, fill, outline, width))
 
-    def set_polygon(self, item, points, offset=(0.0, 0.0)):
-        self.canvas.coords(item, *self.canvas_points(points, offset))
+    def engine_line(self, commands, points, color, width=2):
+        projected = [project_point(point, self.engine_origin) for point in points]
+        depth = sum(point[2] for point in projected) / len(projected)
+        coordinates = [coordinate for point in projected for coordinate in point[:2]]
+        commands.append((depth, "line", coordinates, color, color, width))
 
-    def set_oval(self, item, center, radius, offset=(0.0, 0.0)):
-        x = center[0] + offset[0]
-        y = center[1] + offset[1]
-        self.canvas.coords(item, x - radius, -y - radius, x + radius, -y + radius)
-
-    def set_line(self, item, first, second, offset=(0.0, 0.0)):
-        self.canvas.coords(
-            item,
-            first[0] + offset[0],
-            -(first[1] + offset[1]),
-            second[0] + offset[0],
-            -(second[1] + offset[1]),
-        )
-
-    def add_car_part(self, points, fill, outline, scatter, delay):
-        item = self.canvas.create_polygon(
-            *self.canvas_points(points, scatter),
-            fill=fill,
-            outline=outline,
-            state="hidden",
-        )
-        self.car_parts.append(
-            {
-                "item": item,
-                "points": points,
-                "offset": list(scatter),
-                "scatter": list(scatter),
-                "delay": delay,
-            }
-        )
-
-    def create_rotor(
-        self,
-        center,
-        outer_radius,
-        inner_radius,
-        hub_radius,
-        outer_fill,
-        rim_fill,
-        hub_fill,
-        spoke_fill,
-        spoke_width,
-        spokes,
-        offset=(0.0, 0.0),
-        delay=0.0,
-    ):
-        outer = self.canvas.create_oval(
-            0, 0, 0, 0, fill=outer_fill, outline="#212121", state="hidden"
-        )
-        inner = self.canvas.create_oval(
-            0, 0, 0, 0, fill=rim_fill, outline="#37474f", state="hidden"
-        )
-        hub = self.canvas.create_oval(
-            0, 0, 0, 0, fill=hub_fill, outline="#37474f", state="hidden"
-        )
-        spoke_items = [
-            self.canvas.create_line(
-                0,
-                0,
-                0,
-                0,
-                fill=spoke_fill,
-                width=spoke_width,
-                state="hidden",
-            )
-            for _ in range(spokes)
-        ]
-        rotor = {
-            "center": center,
-            "outer_radius": outer_radius,
-            "inner_radius": inner_radius,
-            "hub_radius": hub_radius,
-            "items": [outer, inner, hub],
-            "spokes": spoke_items,
-            "offset": list(offset),
-            "scatter": list(offset),
-            "delay": delay,
-        }
-        self.update_rotor(rotor, 0.0)
-        return rotor
-
-    def rotor_items(self, rotor):
-        return rotor["items"] + rotor["spokes"]
-
-    def update_rotor(self, rotor, angle):
-        center = (
-            rotor["center"][0] + rotor["offset"][0],
-            rotor["center"][1] + rotor["offset"][1],
-        )
-        self.set_oval(rotor["items"][0], center, rotor["outer_radius"])
-        self.set_oval(rotor["items"][1], center, rotor["inner_radius"])
-        self.set_oval(rotor["items"][2], center, rotor["hub_radius"])
-        for index, item in enumerate(rotor["spokes"]):
-            spoke_angle = angle + math.tau * index / len(rotor["spokes"])
-            first = (
-                center[0] + rotor["hub_radius"] * math.cos(spoke_angle),
-                center[1] + rotor["hub_radius"] * math.sin(spoke_angle),
-            )
-            second = (
-                center[0] + rotor["inner_radius"] * math.cos(spoke_angle),
-                center[1] + rotor["inner_radius"] * math.sin(spoke_angle),
-            )
-            self.set_line(item, first, second)
-
-    def create_car(self):
-        parts = [
-            (
-                [(-360, -190), (360, -190), (360, -150), (-360, -150)],
-                "#37474f",
-                "#212121",
-                (0, -120),
-                0.0,
-            ),
-            (
-                [
-                    (-360, -150),
-                    (360, -150),
-                    (360, -40),
-                    (300, -20),
-                    (260, 110),
-                    (-260, 110),
-                    (-300, -20),
-                    (-360, -40),
-                ],
-                "#2878b5",
-                "#123c5a",
-                (-420, 120),
-                0.15,
-            ),
-            (
-                [(-260, 110), (-160, 220), (140, 220), (260, 110)],
-                "#42a5f5",
-                "#123c5a",
-                (360, 140),
-                0.3,
-            ),
-            (
-                [(-240, -160), (280, -160), (280, 100), (-240, 100)],
-                BACKGROUND,
-                "#123c5a",
-                (0, 180),
-                0.45,
-            ),
-            (
-                [(280, 100), (300, 60), (360, 20), (360, -40), (300, -20), (280, 40)],
-                "#42a5f5",
-                "#123c5a",
-                (420, -80),
-                0.6,
-            ),
-            (
-                [(-360, -40), (-300, -20), (-280, 40), (-280, 100), (-300, 60), (-360, 20)],
-                "#42a5f5",
-                "#123c5a",
-                (-420, -80),
-                0.75,
-            ),
-            (
-                [(330, -130), (380, -130), (380, -90), (330, -90)],
-                "#78909c",
-                "#37474f",
-                (160, -80),
-                0.9,
-            ),
-            (
-                [(-380, -130), (-330, -130), (-330, -90), (-380, -90)],
-                "#78909c",
-                "#37474f",
-                (-160, -80),
-                1.0,
-            ),
-            (
-                [(330 + x, y) for x, y in circle(12, 24)],
-                "#ffeb3b",
-                "#f9a825",
-                (120, 120),
-                1.1,
-            ),
-            (
-                [(-330 + x, y) for x, y in circle(12, 24)],
-                "#e53935",
-                "#b71c1c",
-                (-120, 120),
-                1.2,
-            ),
-        ]
-        for points, fill, outline, scatter, delay in parts:
-            self.add_car_part(points, fill, outline, scatter, delay)
-        self.car_rotors.extend(
-            [
-                self.create_rotor(
-                    (-290, -190),
-                    45,
-                    28,
-                    10,
-                    "#212121",
-                    "#607d8b",
-                    "#b0bec5",
-                    "#cfd8dc",
-                    4,
-                    5,
-                    (-120, -80),
-                    0.5,
-                ),
-                self.create_rotor(
-                    (290, -190),
-                    45,
-                    28,
-                    10,
-                    "#212121",
-                    "#607d8b",
-                    "#b0bec5",
-                    "#cfd8dc",
-                    4,
-                    5,
-                    (120, -80),
-                    0.65,
-                ),
-            ]
-        )
-        for index, x in enumerate((-130, 0, 156)):
-            points = [(x - 22, 59), (x + 22, 59), (x + 22, 91), (x - 22, 91)]
-            item = self.canvas.create_polygon(
-                *self.canvas_points(points),
-                fill="#90a4ae",
-                outline="#37474f",
-                state="hidden",
-            )
-            self.pistons.append(
-                {"item": item, "x": x, "phase": index * math.tau / 3.0}
-            )
-        self.crank = self.create_rotor(
-            (0, 25),
-            20,
-            12,
-            6,
-            "#455a64",
-            "#90a4ae",
-            "#cfd8dc",
-            "#eceff1",
-            3,
-            3,
-        )
-        for _ in self.pistons:
-            self.rods.append(
+    def flush_engine_commands(self, commands):
+        for _, kind, coordinates, fill, outline, width in sorted(
+            commands, key=lambda command: command[0]
+        ):
+            if kind == "polygon":
+                self.canvas.create_polygon(
+                    *coordinates,
+                    fill=fill,
+                    outline=outline,
+                    width=width,
+                    tags="engine3d",
+                )
+            else:
                 self.canvas.create_line(
-                    0, 0, 0, 0, fill="#cfd8dc", width=4, state="hidden"
+                    *coordinates,
+                    fill=fill,
+                    width=width,
+                    tags="engine3d",
                 )
-            )
-            self.crank_pins.append(
-                self.canvas.create_oval(
-                    0,
-                    0,
-                    0,
-                    0,
-                    fill="#ffca28",
-                    outline="#5d4037",
-                    state="hidden",
-                )
-            )
-        self.update_engine()
 
-    def engine_items(self):
-        return (
-            self.rotor_items(self.crank)
-            + self.rods
-            + self.crank_pins
-            + [piston["item"] for piston in self.pistons]
+    def draw_engine_plate(self, points, fill):
+        projected = [project_point(point, self.engine_origin) for point in points]
+        coordinates = [coordinate for point in projected for coordinate in point[:2]]
+        self.canvas.create_polygon(
+            *coordinates,
+            fill=fill,
+            outline="#455a64",
+            tags="engine3d",
         )
 
-    def set_car_visible(self, visible):
-        state = "normal" if visible else "hidden"
-        for part in self.car_parts:
-            self.canvas.itemconfigure(part["item"], state=state)
-        for rotor in self.car_rotors:
-            for item in self.rotor_items(rotor):
-                self.canvas.itemconfigure(item, state=state)
+    def draw_engine_wireframe(self):
+        for face in box_faces((0, 0, 80), (300, 120, 160)):
+            projected = [project_point(point, self.engine_origin) for point in face]
+            coordinates = [coordinate for point in projected for coordinate in point[:2]]
+            self.canvas.create_line(
+                *coordinates,
+                *coordinates[:2],
+                fill="#90a4ae",
+                width=2,
+                tags="engine3d",
+            )
 
-    def set_engine_visible(self, visible):
-        state = "normal" if visible else "hidden"
-        for item in self.engine_items():
-            self.canvas.itemconfigure(item, state=state)
-
-    def build_car(self):
-        if not self.all_assembled or self.car_active:
-            return
-        self.car_active = True
-        self.car_assembled = False
-        self.running = False
-        self.car_start_time = time.monotonic()
-        for part in self.car_parts:
-            part["offset"] = list(part["scatter"])
-            self.set_polygon(part["item"], part["points"], part["offset"])
-        for rotor in self.car_rotors:
-            rotor["offset"] = list(rotor["scatter"])
-            self.update_rotor(rotor, 0.0)
-        self.set_car_visible(True)
-        self.set_engine_visible(False)
-        self.update_assembly_state()
-
-    def remove_car(self):
-        self.car_active = False
-        self.car_assembled = False
-        self.running = False
-        self.set_car_visible(False)
-        self.set_engine_visible(False)
-        self.update_assembly_state()
-
-    def update_car(self, now, elapsed):
-        if not self.car_active:
-            return
-        factor = 1.0 - math.exp(-8.0 * elapsed)
-        for part in self.car_parts:
-            if now - self.car_start_time >= part["delay"]:
-                part["offset"][0] *= 1.0 - factor
-                part["offset"][1] *= 1.0 - factor
-                if abs(part["offset"][0]) + abs(part["offset"][1]) < 0.05:
-                    part["offset"] = [0.0, 0.0]
-            self.set_polygon(part["item"], part["points"], part["offset"])
-        for rotor in self.car_rotors:
-            if now - self.car_start_time >= rotor["delay"]:
-                rotor["offset"][0] *= 1.0 - factor
-                rotor["offset"][1] *= 1.0 - factor
-                if abs(rotor["offset"][0]) + abs(rotor["offset"][1]) < 0.05:
-                    rotor["offset"] = [0.0, 0.0]
-            self.update_rotor(rotor, -math.radians(self.master_angle * 0.5))
-        assembled = all(
-            abs(part["offset"][0]) + abs(part["offset"][1]) < 0.05
-            for part in self.car_parts + self.car_rotors
+    def draw_engine(self):
+        self.canvas.delete("engine3d")
+        self.draw_engine_plate(
+            [(-150, 60, 0), (150, 60, 0), (150, 60, 160), (-150, 60, 160)],
+            "#263238",
         )
-        if assembled != self.car_assembled:
-            self.car_assembled = assembled
-            if assembled:
-                self.set_engine_visible(True)
-            self.update_status()
-        if self.car_assembled:
-            self.update_engine()
-
-    def update_engine(self):
-        crank_angle = self.master_angle * 2.0
-        self.update_rotor(self.crank, math.radians(crank_angle))
-        for index, piston in enumerate(self.pistons):
-            phase = math.radians(crank_angle) + piston["phase"]
-            x = piston["x"]
-            y = 75.0 + 16.0 * math.sin(phase)
-            points = [
-                (x - 22, y - 16),
-                (x + 22, y - 16),
-                (x + 22, y + 16),
-                (x - 22, y + 16),
-            ]
-            self.set_polygon(piston["item"], points)
-            pin = (12.0 * math.cos(phase), 25.0 + 12.0 * math.sin(phase))
-            self.set_line(self.rods[index], (x, y - 16), pin)
-            self.set_oval(self.crank_pins[index], pin, 5)
+        self.draw_engine_plate(
+            [(-150, -60, 0), (-150, 60, 0), (-150, 60, 160), (-150, -60, 160)],
+            "#37474f",
+        )
+        commands = []
+        crank_angle = math.radians(self.master_angle * 2.0)
+        for index, x in enumerate((-90, 0, 90)):
+            phase = crank_angle + index * math.tau / 3.0
+            bottom_circle = circle_3d((x, 0, 20), 32, axis="z")
+            top_circle = circle_3d((x, 0, 140), 32, axis="z")
+            for ring in (bottom_circle, top_circle):
+                for first, second in zip(ring, ring[1:] + ring[:1]):
+                    self.engine_line(commands, [first, second], "#78909c", 1)
+            for ring_index in range(0, 16, 4):
+                self.engine_line(
+                    commands,
+                    [bottom_circle[ring_index], top_circle[ring_index]],
+                    "#78909c",
+                    1,
+                )
+            piston_z = 80.0 + 35.0 * math.sin(phase)
+            for face in box_faces((x, 0, piston_z), (50, 50, 36)):
+                self.engine_polygon(commands, face, "#90a4ae", "#37474f")
+            pin = (x, 25.0 * math.cos(phase), 25.0 * math.sin(phase))
+            self.engine_line(commands, [(x, 0, piston_z - 18), pin], "#cfd8dc", 5)
+            self.engine_line(commands, [(x, 0, 0), pin], "#ffca28", 4)
+            self.engine_polygon(
+                commands,
+                circle_3d(pin, 6, axis="x", steps=12),
+                "#ffca28",
+                "#5d4037",
+            )
+        self.engine_line(commands, [(-160, 0, 0), (160, 0, 0)], "#cfd8dc", 6)
+        for x in (-150, -45, 45, 150):
+            self.engine_polygon(
+                commands,
+                circle_3d((x, 0, 0), 10, axis="x", steps=12),
+                "#90a4ae",
+                "#37474f",
+            )
+        self.flush_engine_commands(commands)
+        self.draw_engine_wireframe()
 
     def create_controls(self):
         bar = self.tk.Frame(self.canvas.master, bg="#1c1c26")
@@ -616,7 +388,6 @@ class GearApp:
             ("Stop", self.stop, "#C62828"),
             ("Assemble", self.assemble, "#1565C0"),
             ("Disassemble", self.disassemble, "#6A1B9A"),
-            ("Build Car", self.build_car, "#00838f"),
             ("Faster", self.faster, "#455A64"),
             ("Slower", self.slower, "#455A64"),
             ("Quit", self.quit_all, "#444444"),
@@ -637,8 +408,6 @@ class GearApp:
             button.pack(side=self.tk.LEFT, padx=4, pady=4)
             if label == "Start":
                 self.start_button = button
-            if label == "Build Car":
-                self.car_button = button
         self.status = self.tk.Label(
             self.canvas.master,
             bg=BACKGROUND,
@@ -648,18 +417,92 @@ class GearApp:
         )
         self.status.place(x=12, y=662, width=970, height=24)
 
+    def create_pedal(self):
+        self.canvas.create_polygon(
+            320,
+            170,
+            440,
+            170,
+            440,
+            300,
+            320,
+            300,
+            fill="#37474f",
+            outline="#90a4ae",
+            width=2,
+            tags="pedal",
+        )
+        self.pedal_pad = self.canvas.create_polygon(
+            340,
+            190,
+            420,
+            190,
+            430,
+            250,
+            330,
+            250,
+            fill="#78909c",
+            outline="#cfd8dc",
+            width=2,
+            tags="pedal",
+        )
+        self.canvas.create_text(
+            380,
+            150,
+            text="GAS",
+            fill="#ffca28",
+            font=("Arial", 12, "bold"),
+            tags="pedal",
+        )
+        self.pedal_value = self.canvas.create_text(
+            380,
+            220,
+            text="0%",
+            fill="white",
+            font=("Arial", 12, "bold"),
+            tags="pedal",
+        )
+        self.update_pedal()
+
+    def update_pedal(self):
+        travel = 45.0 * self.throttle
+        self.canvas.coords(
+            self.pedal_pad,
+            340,
+            190 + travel,
+            420,
+            190 + travel,
+            430,
+            250 + travel,
+            330,
+            250 + travel,
+        )
+        self.canvas.coords(self.pedal_value, 380, 220 + travel)
+        self.canvas.itemconfigure(
+            self.pedal_value, text=f"{int(self.throttle * 100)}%"
+        )
+
+    def pedal_hit(self, event):
+        x, y = self.event_canvas_position(event)
+        return 310 <= x <= 450 and 140 <= y <= 310
+
     def bind_mouse(self):
         self.canvas.bind("<ButtonPress-1>", self.on_press)
         self.canvas.bind("<B1-Motion>", self.on_drag)
-        self.canvas.bind("<ButtonRelease-1>", self.on_release)
+        self.canvas.bind_all("<ButtonRelease-1>", self.on_release)
+
+    def event_canvas_position(self, event):
+        return self.canvas.canvasx(event.x), self.canvas.canvasy(event.y)
 
     def event_position(self, event):
-        return (
-            self.canvas.canvasx(event.x),
-            -self.canvas.canvasy(event.y),
-        )
+        x, y = self.event_canvas_position(event)
+        return x, -y
 
     def on_press(self, event):
+        if self.pedal_hit(event):
+            self.pedal_pressed = True
+            self.update_pedal()
+            return
         point = self.event_position(event)
         selected = None
         for index, spec in enumerate(SPECS):
@@ -670,8 +513,6 @@ class GearApp:
                     selected = score, index
         if selected is None:
             return
-        if self.car_active:
-            self.remove_car()
         self.drag_index = selected[1]
         self.running = False
         gear_position = self.positions[self.drag_index]
@@ -683,6 +524,9 @@ class GearApp:
         self.update_status()
 
     def on_drag(self, event):
+        if self.pedal_pressed:
+            self.update_pedal()
+            return
         if self.drag_index is None:
             return
         point = self.event_position(event)
@@ -704,6 +548,10 @@ class GearApp:
         self.screen.update()
 
     def on_release(self, event):
+        if self.pedal_pressed:
+            self.pedal_pressed = False
+            self.update_pedal()
+            return
         if self.drag_index is None:
             return
         self.on_drag(event)
@@ -749,16 +597,10 @@ class GearApp:
             self.start_button.config(
                 state=self.tk.NORMAL if self.all_assembled else self.tk.DISABLED
             )
-        if hasattr(self, "car_button"):
-            self.car_button.config(
-                text="Remove Car" if self.car_active else "Build Car",
-                state=(
-                    self.tk.NORMAL
-                    if self.car_active or self.all_assembled
-                    else self.tk.DISABLED
-                ),
-            )
         self.update_status()
+
+    def rpm(self):
+        return int(800 + 6000 * self.throttle) if self.running else 0
 
     def update_status(self):
         if not hasattr(self, "status"):
@@ -768,24 +610,17 @@ class GearApp:
                 f"Dragging {SPECS[self.drag_index].teeth}T gear - "
                 "release near the highlighted socket"
             )
-        elif self.all_assembled and self.car_active and not self.car_assembled:
-            text = "Assembling car - body panels and wheels moving into place"
-        elif self.all_assembled and self.car_active:
-            state = "Engine running" if self.running else "Engine ready"
+        elif not self.all_assembled:
             text = (
-                f"{state} - pistons, crankshaft, gears and wheels - "
-                f"speed {self.speed:.0f} deg/s"
+                f"{sum(self.assembled)}/3 timing gears seated - drag gears into "
+                f"dashed sockets or press Assemble"
             )
-        elif self.all_assembled:
-            state = "Running" if self.running else "Ready"
-            text = (
-                f"{state} - 12T -> 8T -> 16T - press Build Car to assemble "
-                f"the car - speed {self.speed:.0f} deg/s"
-            )
+        elif not self.running:
+            text = "Engine off - press Start, then hold the GAS pedal to accelerate"
         else:
             text = (
-                f"{sum(self.assembled)}/3 gears seated - drag gears into dashed "
-                f"sockets or press Assemble - speed {self.speed:.0f} deg/s"
+                f"3D engine running - {self.rpm()} RPM - "
+                f"throttle {int(self.throttle * 100)}% - base {self.speed:.0f} deg/s"
             )
         self.status.config(text=text)
 
@@ -799,8 +634,14 @@ class GearApp:
         now = time.monotonic()
         elapsed = min(now - self.last_tick, 0.05)
         self.last_tick = now
+        target_throttle = 1.0 if self.pedal_pressed else 0.0
+        throttle_factor = 1.0 - math.exp(-6.0 * elapsed)
+        self.throttle += (target_throttle - self.throttle) * throttle_factor
+        if abs(target_throttle - self.throttle) < 0.001:
+            self.throttle = target_throttle
         if self.running and self.all_assembled and self.drag_index is None:
-            self.master_angle = (self.master_angle + self.speed * elapsed) % 360.0
+            engine_speed = self.speed * (0.25 + 1.75 * self.throttle)
+            self.master_angle = (self.master_angle + engine_speed * elapsed) % 360.0
         if self.drag_index is None:
             factor = 1.0 - math.exp(-12.0 * elapsed)
             for index in range(len(SPECS)):
@@ -811,13 +652,11 @@ class GearApp:
                 else:
                     self.positions[index][0] += dx * factor
                     self.positions[index][1] += dy * factor
-        self.update_car(now, elapsed)
         self.update_assembly_state()
         self.apply_kinematics()
+        self.draw_engine()
+        self.update_pedal()
         self.screen.update()
-        if self.car_active and self.car_assembled:
-            for item in self.engine_items():
-                self.canvas.tag_raise(item)
         self.screen.ontimer(self.animate, 20)
 
     def start(self):
@@ -828,19 +667,16 @@ class GearApp:
 
     def stop(self):
         self.running = False
+        self.pedal_pressed = False
         self.update_status()
 
     def assemble(self):
         self.running = False
-        if self.car_active:
-            self.remove_car()
         self.targets = [list(point) for point in self.centers]
         self.update_status()
 
     def disassemble(self):
         self.running = False
-        if self.car_active:
-            self.remove_car()
         self.targets = [list(point) for point in SCATTERED]
         self.update_status()
 
