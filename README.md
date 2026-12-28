@@ -1,21 +1,34 @@
 # Gear
 
-A single-file Python simulation of a 3D inline engine with draggable timing gears, involute tooth flanks, backlash, correct center distances, inverse tooth-count ratios, and meshing phase offsets.
+Two single-file Python/Tkinter demonstrations with no third-party dependencies:
 
-## Run
+- `gear_train.py`: a projected 3D inline engine with draggable involute timing gears and a gas pedal.
+- `driving_game.py`: a 3D driving game with Arcade and Manual transmission modes.
+
+## Run the driving game
+
+```bash
+python3 driving_game.py
+```
+
+## Game controls
+
+- **W / Up**: gas
+- **S / Down**: brake; in Arcade mode, hold at a stop to reverse
+- **A / D** or **Left / Right**: steer
+- **M** or **Tab**: switch between Arcade and Manual modes
+- **Home**: reset the car
+- **C** or **Shift**: clutch in Manual mode
+- **1–5**: select a forward gear in Manual mode
+- **R**: reverse gear in Manual mode
+- **N**: neutral in Manual mode
+
+The GAS, BRAKE, and CLUTCH pedals can also be held with the mouse. Manual gear changes require the clutch except at very low speed.
+
+## Run the engine demo
 
 ```bash
 python3 gear_train.py
 ```
 
-No third-party packages are required. Tkinter must be available; it is included with most desktop Python installations and is provided by `python3-tk` on many Linux systems.
-
-## Controls
-
-- Drag a timing gear and release it near its dashed socket to snap it into mesh.
-- **Assemble** animates all gears into their correct positions.
-- **Start** turns on the engine.
-- Hold the **GAS** pedal to accelerate; release it to return to idle.
-- **Disassemble**, **Faster**, **Slower**, **Stop**, and **Quit** control the simulation.
-
-The engine renders projected 3D cylinder liners, piston boxes, connecting rods, crank pins, and a crankshaft. The 8-tooth middle timing gear is an idler: it reverses direction while the 12-tooth driver and 16-tooth output rotate together.
+Tkinter must be available; it is included with most desktop Python installations and is provided by `python3-tk` on many Linux systems.
