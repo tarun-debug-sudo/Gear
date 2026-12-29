@@ -17,7 +17,8 @@ On-screen controls:
 - Analog RPM tachometer with small redline/maximum labels and an RPM limiter
 - Analog speedometer
 - **CLUTCH** pedal with press shadow/depression effect
-- Top bar: **Reset** and **Quit**
+- Top bar: **Reset**, **Quit**, and **Sound: On/Off**
+- Analog shift light: green `SHIFT` near the redline, red `REDLINE` at the limit
 
 Keyboard controls:
 - `W`/`S`: throttle/brake
@@ -29,3 +30,9 @@ Keyboard controls:
 - `Home`: reset
 
 Shift below the redline, or hold the clutch to shift at/above the redline. Higher gears allow higher speeds. The redline is 6500 RPM and the maximum is 7500 RPM.
+
+## Sound and efficient shifting
+
+- Engine loop, clutch click, shift click, shift warning, and redline warning sounds
+- Windows uses `winsound`; other platforms use system bell sounds for events
+- Upshift between 5500 and 6500 RPM for an **Efficient shift!** acceleration bonus
