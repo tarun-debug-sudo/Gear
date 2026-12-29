@@ -4,7 +4,9 @@ import time
 IDLE_RPM = 800.0
 MAX_RPM = 7500.0
 REDLINE_RPM = 6500.0
-GEAR_RATIOS = {1: 3.5, 2: 2.1, 3: 1.4, 4: 1.0, 5: 0.8}
+MAX_SPEED_KMH = 200.0
+BACKGROUND = "#000000"
+GEAR_RATIOS = {-1: 3.0, 0: 1.0, 1: 3.5, 2: 2.1, 3: 1.4, 4: 1.0, 5: 0.8}
 
 
 def clamp(value, minimum, maximum):
@@ -18,8 +20,8 @@ class GameApp:
         self.tk = tk
         self.root = tk.Tk()
         self.root.title("RPM Clutch Challenge")
-        self.root.geometry("800x600")
-        self.root.configure(bg="#000000")
+        self.root.geometry("1000x760")
+        self.root.configure(bg=BACKGROUND)
         bar = tk.Frame(self.root, bg="#1c1c26")
         bar.pack(side="top", fill="x")
         tk.Label(
@@ -36,124 +38,213 @@ class GameApp:
             bar, text="Quit", command=self.quit_all, bg="#444444", fg="white"
         ).pack(side="left", padx=6, pady=6)
         self.status = tk.Label(
-            self.root, bg="#000000", fg="#ffffff", anchor="w", font=("Arial", 11)
+            self.root, bg=BACKGROUND, fg="#ffffff", anchor="w", font=("Arial", 11)
         )
         self.status.pack(side="bottom", fill="x")
         self.canvas = tk.Canvas(
-            self.root, width=800, height=500, bg="#000000", highlightthickness=0
+            self.root, width=1000, height=700, bg=BACKGROUND, highlightthickness=0
         )
         self.canvas.pack(fill="both", expand=True)
         self.gear = 1
+        self.speed = 0.0
         self.engine_rpm = IDLE_RPM
         self.keys = set()
         self.mouse_clutch = False
+        self.dragging_gear = False
         self.message = ""
         self.message_until = 0.0
-        self.clutch_items = {}
+        self.clutch_rect = (800, 480, 930, 650)
+        self.gear_positions = {}
+        self.knob_x = 0.0
+        self.knob_y = 0.0
         self.create_display()
         self.bind_events()
         self.last_tick = time.monotonic()
         self.update_display()
         self.update_status()
 
-    def create_display(self):
-        self.rpm_x0 = 60
-        self.rpm_x1 = 740
-        self.rpm_y0 = 80
-        self.rpm_y1 = 130
-        redline_x = self.rpm_x0 + (REDLINE_RPM / MAX_RPM) * (
-            self.rpm_x1 - self.rpm_x0
-        )
-        self.canvas.create_rectangle(
-            self.rpm_x0,
-            self.rpm_y0,
-            self.rpm_x1,
-            self.rpm_y1,
-            fill="#37474f",
+    def gauge_angle(self, value, maximum):
+        return 135.0 + 270.0 * (value / maximum)
+
+    def polar(self, cx, cy, radius, angle):
+        radians = math.radians(angle)
+        return cx + radius * math.cos(radians), cy + radius * math.sin(radians)
+
+    def draw_gauge(
+        self,
+        cx,
+        cy,
+        radius,
+        maximum,
+        tick_step,
+        label_step,
+        redline=None,
+        title="",
+        unit_scale=1,
+    ):
+        self.canvas.create_oval(
+            cx - radius,
+            cy - radius,
+            cx + radius,
+            cy + radius,
+            fill=BACKGROUND,
             outline="#90a4ae",
             width=2,
-            tags="rpm_static",
+            tags="static",
         )
-        self.canvas.create_rectangle(
-            self.rpm_x0 + 2,
-            self.rpm_y0 + 2,
-            redline_x,
-            self.rpm_y1 - 2,
-            fill="#2e7d32",
-            outline="",
-            tags="rpm_static",
-        )
-        self.canvas.create_rectangle(
-            redline_x,
-            self.rpm_y0 + 2,
-            self.rpm_x1 - 2,
-            self.rpm_y1 - 2,
-            fill="#b71c1c",
-            outline="",
-            tags="rpm_static",
-        )
+        value = 0
+        while value <= maximum:
+            angle = self.gauge_angle(value, maximum)
+            major = value % label_step == 0
+            outer = self.polar(cx, cy, radius - 6, angle)
+            inner = self.polar(cx, cy, radius - (22 if major else 14), angle)
+            color = (
+                "#ff5252"
+                if redline is not None and value >= redline
+                else "#cfd8dc"
+            )
+            self.canvas.create_line(
+                inner[0],
+                inner[1],
+                outer[0],
+                outer[1],
+                fill=color,
+                width=2 if major else 1,
+                tags="static",
+            )
+            if major:
+                label_position = self.polar(cx, cy, radius - 40, angle)
+                text = (
+                    str(int(round(value / 1000)))
+                    if unit_scale == 1000
+                    else str(int(value))
+                )
+                self.canvas.create_text(
+                    label_position[0],
+                    label_position[1],
+                    text=text,
+                    fill=color,
+                    font=("Arial", 8 if unit_scale == 1000 else 9),
+                    tags="static",
+                )
+            value += tick_step
+        if redline is not None:
+            redline_position = self.polar(
+                cx, cy, radius - 58, self.gauge_angle(redline, maximum)
+            )
+            self.canvas.create_text(
+                redline_position[0],
+                redline_position[1],
+                text=f"{redline / 1000:.1f}",
+                fill="#ff5252",
+                font=("Arial", 8),
+                tags="static",
+            )
+            maximum_position = self.polar(
+                cx, cy, radius - 58, self.gauge_angle(maximum, maximum)
+            )
+            self.canvas.create_text(
+                maximum_position[0],
+                maximum_position[1],
+                text=f"{maximum / 1000:.1f}",
+                fill="#ff8a80",
+                font=("Arial", 8),
+                tags="static",
+            )
         self.canvas.create_text(
-            self.rpm_x0,
-            self.rpm_y0 - 20,
-            text="0 RPM",
+            cx,
+            cy + 65,
+            text=title,
             fill="#cfd8dc",
-            anchor="w",
-            font=("Arial", 12, "bold"),
-            tags="rpm_static",
+            font=("Arial", 10, "bold"),
+            tags="static",
         )
-        self.canvas.create_text(
-            redline_x,
-            self.rpm_y0 - 20,
-            text=f"REDLINE {int(REDLINE_RPM)}",
-            fill="#ffca28",
-            font=("Arial", 12, "bold"),
-            tags="rpm_static",
-        )
-        self.canvas.create_text(
-            self.rpm_x1,
-            self.rpm_y0 - 20,
-            text=f"MAX {int(MAX_RPM)}",
-            fill="#ff8a80",
-            anchor="e",
-            font=("Arial", 12, "bold"),
-            tags="rpm_static",
-        )
-        self.canvas.create_text(
-            400,
-            170,
-            text="ENGINE RPM",
-            fill="#cfd8dc",
-            font=("Arial", 16, "bold"),
-            tags="rpm_static",
-        )
-        rect = (590, 300, 740, 450)
-        x0, y0, x1, y1 = rect
-        base = self.canvas.create_polygon(
-            x0, y0, x1, y0, x1, y1, x0, y1,
+
+    def draw_gear_pattern(self):
+        left_x, center_x, right_x = 180, 300, 420
+        top_y, middle_y, bottom_y = 470, 550, 630
+        self.gear_positions = {
+            1: (left_x, top_y),
+            2: (left_x, bottom_y),
+            3: (center_x, top_y),
+            4: (center_x, bottom_y),
+            5: (right_x, top_y),
+            -1: (right_x, bottom_y),
+            0: (center_x, middle_y),
+        }
+        for x in (left_x, center_x, right_x):
+            self.canvas.create_line(
+                x, top_y, x, bottom_y, fill="#37474f", width=3, tags="static"
+            )
+        self.canvas.create_line(
+            left_x,
+            middle_y,
+            right_x,
+            middle_y,
             fill="#37474f",
-            outline="#90a4ae",
             width=3,
-            tags="clutch",
+            tags="static",
         )
-        pad = self.canvas.create_polygon(
-            x0 + 15, y0 + 15, x1 - 15, y0 + 15, x1 - 15, y1 - 15, x0 + 15, y1 - 15,
-            fill="#78909c",
-            outline="#cfd8dc",
-            width=2,
-            tags="clutch",
+        for gear, position in self.gear_positions.items():
+            if gear == 0:
+                label_position = (position[0] + 35, position[1])
+            elif position[1] == top_y:
+                label_position = (position[0], position[1] - 25)
+            else:
+                label_position = (position[0], position[1] + 25)
+            self.canvas.create_text(
+                label_position[0],
+                label_position[1],
+                text=self.gear_text(gear),
+                fill="#cfd8dc",
+                font=("Arial", 10, "bold"),
+                tags="static",
+            )
+        self.knob_x, self.knob_y = self.gear_positions[self.gear]
+
+    def create_display(self):
+        self.draw_gauge(
+            250,
+            230,
+            160,
+            MAX_RPM,
+            500,
+            1000,
+            redline=REDLINE_RPM,
+            title="RPM x1000",
+            unit_scale=1000,
         )
-        label = self.canvas.create_text(
-            (x0 + x1) / 2,
-            y0 - 25,
+        self.draw_gauge(
+            750,
+            230,
+            160,
+            MAX_SPEED_KMH,
+            20,
+            40,
+            title="km/h",
+            unit_scale=1,
+        )
+        self.draw_gear_pattern()
+        self.canvas.create_text(
+            865,
+            455,
             text="CLUTCH",
             fill="#ffffff",
-            font=("Arial", 16, "bold"),
-            tags="clutch",
+            font=("Arial", 14, "bold"),
+            tags="static",
         )
-        self.clutch_items = {"rect": rect, "base": base, "pad": pad, "label": label}
+        self.canvas.create_text(
+            300,
+            680,
+            text="DRAG GEAR STICK",
+            fill="#cfd8dc",
+            font=("Arial", 10),
+            tags="static",
+        )
 
     def bind_events(self):
         self.canvas.bind("<ButtonPress-1>", self.on_press)
+        self.canvas.bind("<B1-Motion>", self.on_motion)
         self.root.bind_all("<ButtonRelease-1>", self.on_release)
         self.root.bind_all("<KeyPress>", self.on_key_press)
         self.root.bind_all("<KeyRelease>", self.on_key_release)
@@ -184,24 +275,40 @@ class GameApp:
     def throttle_active(self):
         return self.key_down("w", "Up")
 
+    def brake_active(self):
+        return self.key_down("s", "Down")
+
+    def request_gear(self, target):
+        if target == self.gear:
+            self.knob_x, self.knob_y = self.gear_positions[target]
+            return
+        if target == 0 or self.clutch_active() or self.engine_rpm < 1500.0:
+            self.gear = target
+            self.knob_x, self.knob_y = self.gear_positions[target]
+            self.notify(f"Gear {self.gear_text(target)}")
+        else:
+            self.knob_x, self.knob_y = self.gear_positions[self.gear]
+            self.notify("Hold CLUTCH before shifting")
+
     def handle_gear_key(self, key):
         if key in "12345":
-            gear = int(key)
+            target = int(key)
+        elif key == "r":
+            target = -1
         elif key == "n":
-            gear = 0
+            target = 0
         else:
             return
-        if key == "n" or self.clutch_active() or self.engine_rpm < 1500.0:
-            self.gear = gear
-            self.notify(f"Gear {self.gear_text(gear)}")
-        else:
-            self.notify("Hold CLUTCH before shifting")
+        self.request_gear(target)
 
     def reset_game(self):
         self.gear = 1
+        self.speed = 0.0
         self.engine_rpm = IDLE_RPM
         self.keys.clear()
         self.mouse_clutch = False
+        self.dragging_gear = False
+        self.knob_x, self.knob_y = self.gear_positions[self.gear]
         self.notify("Reset")
 
     def notify(self, text):
@@ -209,6 +316,8 @@ class GameApp:
         self.message_until = time.monotonic() + 3.0
 
     def gear_text(self, gear):
+        if gear == -1:
+            return "R"
         if gear == 0:
             return "N"
         return str(gear)
@@ -216,29 +325,72 @@ class GameApp:
     def on_press(self, event):
         x = self.canvas.canvasx(event.x)
         y = self.canvas.canvasy(event.y)
-        x0, y0, x1, y1 = self.clutch_items["rect"]
+        x0, y0, x1, y1 = self.clutch_rect
         if x0 <= x <= x1 and y0 <= y <= y1:
             self.mouse_clutch = True
+        elif math.hypot(x - self.knob_x, y - self.knob_y) <= 30:
+            self.dragging_gear = True
+        self.update_display()
+
+    def on_motion(self, event):
+        if self.dragging_gear:
+            self.knob_x = self.canvas.canvasx(event.x)
+            self.knob_y = self.canvas.canvasy(event.y)
             self.update_display()
 
     def on_release(self, event):
         if self.mouse_clutch:
             self.mouse_clutch = False
-            self.update_display()
+        if self.dragging_gear:
+            self.dragging_gear = False
+            pointer_x = self.canvas.winfo_pointerx() - self.canvas.winfo_rootx()
+            pointer_y = self.canvas.winfo_pointery() - self.canvas.winfo_rooty()
+            x = self.canvas.canvasx(pointer_x)
+            y = self.canvas.canvasy(pointer_y)
+            nearest_gear = self.gear
+            nearest_distance = float("inf")
+            for gear, position in self.gear_positions.items():
+                distance = math.hypot(x - position[0], y - position[1])
+                if distance < nearest_distance:
+                    nearest_gear = gear
+                    nearest_distance = distance
+            if nearest_distance <= 70:
+                self.request_gear(nearest_gear)
+            self.knob_x, self.knob_y = self.gear_positions[self.gear]
+        self.update_display()
 
     def update_physics(self, elapsed):
         previous_rpm = self.engine_rpm
         throttle = self.throttle_active()
+        brake = self.brake_active()
         clutch = self.clutch_active()
-        if clutch or self.gear == 0:
+        acceleration = 0.0
+        if self.gear != 0 and not clutch and throttle:
+            direction = 1 if self.gear > 0 else -1
+            acceleration = direction * 220.0 / max(1, abs(self.gear))
+        if brake:
+            if self.speed > 2.0:
+                acceleration -= 240.0
+            elif self.speed < -2.0:
+                acceleration += 240.0
+            else:
+                acceleration = 0.0
+                self.speed = 0.0
+        acceleration -= self.speed * 0.35
+        self.speed += acceleration * elapsed
+        self.speed = clamp(self.speed, -120.0, 320.0)
+        if abs(self.speed) < 0.5 and not throttle:
+            self.speed = 0.0
+        if clutch or self.gear == 0 or abs(self.speed) < 5.0:
             target_rpm = IDLE_RPM + (5500.0 if throttle else 0.0)
             response = 6.0
         else:
             ratio = GEAR_RATIOS.get(self.gear, 1.0)
-            target_rpm = IDLE_RPM + (
-                (1800.0 + ratio * 900.0) if throttle else 0.0
+            target_rpm = max(
+                IDLE_RPM,
+                abs(self.speed) * ratio * 10.0 + (500.0 if throttle else 0.0),
             )
-            response = 3.0
+            response = 4.0
         self.engine_rpm += (target_rpm - self.engine_rpm) * (
             1.0 - math.exp(-response * elapsed)
         )
@@ -248,39 +400,90 @@ class GameApp:
         if previous_rpm < MAX_RPM <= self.engine_rpm:
             self.notify("RPM LIMIT REACHED - shift up or press CLUTCH")
 
-    def update_display(self):
-        self.canvas.delete("rpm_dynamic")
-        rpm = self.engine_rpm
-        x = self.rpm_x0 + (rpm / MAX_RPM) * (self.rpm_x1 - self.rpm_x0)
-        color = "#ffca28" if rpm >= REDLINE_RPM else "#ffffff"
+    def draw_needle(self, cx, cy, radius, angle, color):
+        tip = self.polar(cx, cy, radius - 25, angle)
+        tail = self.polar(cx, cy, 20, angle + 180.0)
         self.canvas.create_line(
-            x,
-            self.rpm_y0 - 5,
-            x,
-            self.rpm_y1 + 5,
-            fill=color,
+            tail[0], tail[1], tip[0], tip[1], fill=color, width=3, tags="dynamic"
+        )
+        self.canvas.create_oval(
+            cx - 10,
+            cy - 10,
+            cx + 10,
+            cy + 10,
+            fill="#37474f",
+            outline="#cfd8dc",
+            width=2,
+            tags="dynamic",
+        )
+
+    def update_display(self):
+        self.canvas.delete("dynamic")
+        rpm_angle = self.gauge_angle(self.engine_rpm, MAX_RPM)
+        rpm_color = "#ff5252" if self.engine_rpm >= REDLINE_RPM else "#ffffff"
+        self.draw_needle(250, 230, 160, rpm_angle, rpm_color)
+        speed_kmh = min(MAX_SPEED_KMH, abs(self.speed) * 0.6)
+        speed_angle = self.gauge_angle(speed_kmh, MAX_SPEED_KMH)
+        self.draw_needle(750, 230, 160, speed_angle, "#90caf9")
+        pressed = self.clutch_active()
+        x0, y0, x1, y1 = self.clutch_rect
+        offset = 10 if pressed else 0
+        shadow_color = "#1c1c26" if pressed else "#151515"
+        self.canvas.create_oval(
+            x0 - 12,
+            y1 - 10 + offset,
+            x1 + 12,
+            y1 + 30 + offset,
+            fill=shadow_color,
+            outline="",
+            tags="dynamic",
+        )
+        self.canvas.create_polygon(
+            x0,
+            y0 + offset,
+            x1,
+            y0 + offset,
+            x1,
+            y1 + offset,
+            x0,
+            y1 + offset,
+            fill="#37474f",
+            outline="#90a4ae",
             width=3,
-            tags="rpm_dynamic",
+            tags="dynamic",
         )
-        self.canvas.create_text(
-            400,
-            220,
-            text=f"{int(rpm)} RPM",
-            fill=color,
-            font=("Arial", 36, "bold"),
-            tags="rpm_dynamic",
+        self.canvas.create_polygon(
+            x0 + 15,
+            y0 + 15 + offset,
+            x1 - 15,
+            y0 + 15 + offset,
+            x1 - 15,
+            y1 - 15 + offset,
+            x0 + 15,
+            y1 - 15 + offset,
+            fill="#ffca28" if pressed else "#78909c",
+            outline="#cfd8dc",
+            width=2,
+            tags="dynamic",
         )
-        self.canvas.create_text(
-            400,
-            270,
-            text="REDLINE ZONE" if rpm >= REDLINE_RPM else "SAFE RPM",
-            fill=color,
-            font=("Arial", 16, "bold"),
-            tags="rpm_dynamic",
+        self.canvas.create_oval(
+            self.knob_x - 20,
+            self.knob_y - 16,
+            self.knob_x + 20,
+            self.knob_y + 24,
+            fill="#1c1c26",
+            outline="",
+            tags="dynamic",
         )
-        active = self.clutch_active()
-        self.canvas.itemconfigure(
-            self.clutch_items["pad"], fill="#ffca28" if active else "#78909c"
+        self.canvas.create_oval(
+            self.knob_x - 18,
+            self.knob_y - 18,
+            self.knob_x + 18,
+            self.knob_y + 18,
+            fill="#ffca28",
+            outline="#ffffff",
+            width=2,
+            tags="dynamic",
         )
 
     def update_status(self):
@@ -288,10 +491,11 @@ class GameApp:
             text = self.message
         else:
             clutch = "IN" if self.clutch_active() else "OUT"
+            speed_kmh = int(abs(self.speed) * 0.6)
             text = (
-                f"GEAR {self.gear_text(self.gear)} | "
-                f"RPM LIMIT {int(REDLINE_RPM)}-{int(MAX_RPM)} | Clutch {clutch} | "
-                "W throttle, C/Shift clutch, 1-5/N gears, Home reset"
+                f"GEAR {self.gear_text(self.gear)} | {speed_kmh} km/h | "
+                f"{int(self.engine_rpm)} RPM | Clutch {clutch} | "
+                "W/S throttle/brake, C/Shift clutch, drag gears or 1-5/R/N, Home reset"
             )
         self.status.config(text=text)
 
