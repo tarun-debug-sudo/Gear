@@ -64,15 +64,18 @@ class GameApp:
 
         self.tk = tk
         self.root = tk.Tk()
-        self.root.title("3D Manual Driving Game")
+        self.root.title("Manual Gear Challenge")
         self.root.geometry("1000x760")
         self.root.configure(bg=SKY)
         bar = tk.Frame(self.root, bg="#1c1c26")
         bar.pack(side="top", fill="x")
-        self.mode_button = tk.Button(
-            bar, text="Switch Mode", command=self.toggle_mode, bg="#00838f", fg="white"
-        )
-        self.mode_button.pack(side="left", padx=6, pady=6)
+        tk.Label(
+            bar,
+            text="Manual Gear Challenge",
+            bg="#1c1c26",
+            fg="white",
+            font=("Arial", 12, "bold"),
+        ).pack(side="left", padx=6, pady=6)
         tk.Button(
             bar, text="Reset", command=self.reset_game, bg="#455a64", fg="white"
         ).pack(side="left", padx=6, pady=6)
@@ -88,11 +91,10 @@ class GameApp:
         )
         self.canvas.pack(fill="both", expand=True)
         self.car = CarState()
-        self.mode = "arcade"
         self.gear = 1
-        self.auto_gear = 1
         self.engine_rpm = 800
         self.distance = 0.0
+        self.gear_angle = 0.0
         self.keys = set()
         self.mouse_pedals = set()
         self.message = ""
@@ -107,6 +109,7 @@ class GameApp:
         self.last_tick = time.monotonic()
         self.update_pedals()
         self.render_world()
+        self.render_gear_visuals()
         self.update_status()
 
     def bind_events(self):
@@ -123,11 +126,9 @@ class GameApp:
     def on_key_press(self, event):
         key = self.normalize_key(event)
         if key not in self.keys:
-            if key in ("m", "Tab"):
-                self.toggle_mode()
-            elif key == "Home":
+            if key == "Home":
                 self.reset_game()
-            elif self.mode == "manual":
+            else:
                 self.handle_gear_key(key)
         self.keys.add(key)
 
@@ -152,23 +153,12 @@ class GameApp:
         else:
             self.notify("Hold C or Shift for the clutch before shifting")
 
-    def toggle_mode(self):
-        self.mode = "manual" if self.mode == "arcade" else "arcade"
-        self.mouse_pedals.clear()
-        self.set_clutch_visible(self.mode == "manual")
-        if self.mode == "manual":
-            self.gear = 1
-            self.notify("Manual: hold C/Shift for clutch, 1-5 gears, R reverse, N neutral")
-        else:
-            self.notify("Arcade mode: automatic transmission")
-        self.update_pedals()
-
     def reset_game(self):
         self.car = CarState()
         self.distance = 0.0
         self.gear = 1
-        self.auto_gear = 1
         self.engine_rpm = 800
+        self.gear_angle = 0.0
         self.keys.clear()
         self.mouse_pedals.clear()
         self.notify("Car reset")
@@ -219,16 +209,10 @@ class GameApp:
                 tags="pedal",
             )
             self.pedals[name] = {"rect": rect, "base": base, "pad": pad, "label": text}
-        self.set_clutch_visible(False)
-
-    def set_clutch_visible(self, visible):
-        state = "normal" if visible else "hidden"
-        for key in ("base", "pad", "label"):
-            self.canvas.itemconfigure(self.pedals["clutch"][key], state=state)
 
     def update_pedals(self):
         for name, items in self.pedals.items():
-            active = self.pedal_active(name) and (name != "clutch" or self.mode == "manual")
+            active = self.pedal_active(name)
             self.canvas.itemconfigure(
                 items["pad"], fill="#ffca28" if active else "#78909c"
             )
@@ -237,8 +221,6 @@ class GameApp:
         x = self.canvas.canvasx(event.x)
         y = self.canvas.canvasy(event.y)
         for name, items in self.pedals.items():
-            if name == "clutch" and self.mode == "arcade":
-                continue
             x0, y0, x1, y1 = items["rect"]
             if x0 <= x <= x1 and y0 <= y <= y1:
                 return name
@@ -359,21 +341,75 @@ class GameApp:
                 tags="world",
             )
 
-    def choose_auto_gear(self):
-        if self.car.speed < -1.0:
-            return -1
-        speed = abs(self.car.speed)
-        if speed < 1.0:
-            return 0
-        if speed < 60.0:
-            return 1
-        if speed < 110.0:
-            return 2
-        if speed < 170.0:
-            return 3
-        if speed < 230.0:
-            return 4
-        return 5
+    def gear_points(self, cx, cy, radius, teeth, angle):
+        points = []
+        step = 2.0 * math.pi / teeth
+        root_radius = radius * 0.82
+        for index in range(teeth):
+            base = angle + index * step
+            for offset, current_radius in (
+                (0.0, root_radius),
+                (0.18, radius),
+                (0.50, radius),
+                (0.68, root_radius),
+            ):
+                current_angle = base + offset * step
+                points.extend(
+                    (
+                        cx + current_radius * math.cos(current_angle),
+                        cy + current_radius * math.sin(current_angle),
+                    )
+                )
+        return points
+
+    def update_gear_visuals(self, elapsed):
+        rpm_factor = self.engine_rpm / 800.0
+        self.gear_angle += elapsed * (1.5 + rpm_factor * 3.0)
+
+    def render_gear_visuals(self):
+        self.canvas.delete("gear_visual")
+        large_x, large_y, large_radius, large_teeth = 110, 120, 70, 12
+        small_x, small_y, small_radius, small_teeth = 225, 120, 45, 8
+        large_angle = self.gear_angle
+        small_angle = -self.gear_angle * (large_teeth / small_teeth)
+        large_points = self.gear_points(
+            large_x, large_y, large_radius, large_teeth, large_angle
+        )
+        small_points = self.gear_points(
+            small_x, small_y, small_radius, small_teeth, small_angle
+        )
+        self.canvas.create_polygon(
+            *large_points,
+            fill="#90a4ae",
+            outline="#37474f",
+            width=2,
+            tags="gear_visual",
+        )
+        self.canvas.create_polygon(
+            *small_points,
+            fill="#ffca28",
+            outline="#37474f",
+            width=2,
+            tags="gear_visual",
+        )
+        self.canvas.create_oval(
+            large_x - 18,
+            large_y - 18,
+            large_x + 18,
+            large_y + 18,
+            fill="#37474f",
+            outline="#cfd8dc",
+            tags="gear_visual",
+        )
+        self.canvas.create_oval(
+            small_x - 12,
+            small_y - 12,
+            small_x + 12,
+            small_y + 12,
+            fill="#37474f",
+            outline="#cfd8dc",
+            tags="gear_visual",
+        )
 
     def update_physics(self, elapsed):
         gas = self.pedal_active("gas")
@@ -382,38 +418,23 @@ class GameApp:
         steering_factor = 1.0 - math.exp(-8.0 * elapsed)
         self.car.steering += (steer * 0.5 - self.car.steering) * steering_factor
         acceleration = 0.0
-        if self.mode == "arcade":
-            self.auto_gear = self.choose_auto_gear()
-            if gas:
-                acceleration += 150.0
-            if brake:
-                if self.car.speed > 2.0:
-                    acceleration -= 240.0
-                else:
-                    acceleration -= 100.0
-            acceleration -= self.car.speed * 0.35
-            self.car.speed += acceleration * elapsed
-            self.car.speed = clamp(self.car.speed, -100.0, 320.0)
-            if abs(self.car.speed) < 0.5 and not gas and not brake:
+        clutch = self.pedal_active("clutch")
+        if self.gear != 0 and not clutch and gas:
+            direction = 1 if self.gear > 0 else -1
+            acceleration = direction * 220.0 / max(1, abs(self.gear))
+        if brake:
+            if self.car.speed > 2.0:
+                acceleration -= 240.0
+            elif self.car.speed < -2.0:
+                acceleration += 240.0
+            else:
+                acceleration = 0.0
                 self.car.speed = 0.0
-        else:
-            clutch = self.pedal_active("clutch")
-            if self.gear != 0 and not clutch and gas:
-                direction = 1 if self.gear > 0 else -1
-                acceleration = direction * 220.0 / max(1, abs(self.gear))
-            if brake:
-                if self.car.speed > 2.0:
-                    acceleration -= 240.0
-                elif self.car.speed < -2.0:
-                    acceleration += 240.0
-                else:
-                    acceleration = 0.0
-                    self.car.speed = 0.0
-            acceleration -= self.car.speed * 0.35
-            self.car.speed += acceleration * elapsed
-            self.car.speed = clamp(self.car.speed, -120.0, 320.0)
-            if abs(self.car.speed) < 0.5 and not gas:
-                self.car.speed = 0.0
+        acceleration -= self.car.speed * 0.35
+        self.car.speed += acceleration * elapsed
+        self.car.speed = clamp(self.car.speed, -120.0, 320.0)
+        if abs(self.car.speed) < 0.5 and not gas:
+            self.car.speed = 0.0
         if abs(self.car.x) > 300.0:
             self.car.speed *= max(0.0, 1.0 - 0.8 * elapsed)
         self.car.heading += (self.car.speed / 240.0) * math.tan(self.car.steering) * elapsed
@@ -422,12 +443,10 @@ class GameApp:
         self.car.x += forward_x * self.car.speed * elapsed
         self.car.y += forward_y * self.car.speed * elapsed
         self.distance += abs(self.car.speed) * elapsed
-        gear = self.auto_gear if self.mode == "arcade" else self.gear
-        clutch = self.mode == "manual" and self.pedal_active("clutch")
-        if clutch or gear == 0 or abs(self.car.speed) < 5.0:
+        if clutch or self.gear == 0 or abs(self.car.speed) < 5.0:
             rpm = 800.0 + (5500.0 if gas else 0.0)
         else:
-            ratio = GEAR_RATIOS.get(gear, 1.0)
+            ratio = GEAR_RATIOS.get(self.gear, 1.0)
             rpm = max(800.0, abs(self.car.speed) * ratio * 10.0 + (500.0 if gas else 0.0))
         self.engine_rpm = int(clamp(rpm, 0.0, 7500.0))
 
@@ -442,16 +461,14 @@ class GameApp:
         if time.monotonic() < self.message_until:
             text = self.message
         else:
-            gear = self.auto_gear if self.mode == "arcade" else self.gear
             speed_kmh = int(abs(self.car.speed) * 0.6)
             text = (
-                f"{self.mode.upper()} | Gear {self.gear_text(gear)} | "
+                f"MANUAL | Gear {self.gear_text(self.gear)} | "
                 f"{speed_kmh} km/h | {self.engine_rpm} RPM | {self.distance:.0f} m"
             )
-            if self.mode == "manual":
-                clutch = "IN" if self.pedal_active("clutch") else "OUT"
-                text += f" | Clutch {clutch}"
-            text += " | W/S gas/brake, A/D steer, M mode, Home reset"
+            clutch = "IN" if self.pedal_active("clutch") else "OUT"
+            text += f" | Clutch {clutch}"
+            text += " | W/S gas/brake, A/D steer, C/Shift clutch, 1-5/R/N gears, Home reset"
         self.status.config(text=text)
 
     def animate(self):
@@ -460,7 +477,9 @@ class GameApp:
         self.last_tick = now
         self.update_physics(elapsed)
         self.update_pedals()
+        self.update_gear_visuals(elapsed)
         self.render_world()
+        self.render_gear_visuals()
         self.update_status()
         self.root.after(33, self.animate)
 
