@@ -2,9 +2,9 @@
 
 A draggable, realistic involute gear-train simulation written in Python.
 
-## Manual Gear Challenge
+## RPM Clutch Challenge
 
-`main.py` is a tkinter driving game with manual-only shifting and spinning gear visuals.
+`main.py` is a tkinter manual-shifting game with no car or road and a pure black background. The screen shows only the RPM/redline limits and an on-screen clutch control.
 
 Run it with:
 
@@ -13,17 +13,15 @@ python main.py
 ```
 
 On-screen controls:
+- RPM bar with green safe range, red redline zone, and maximum RPM marker
+- **CLUTCH** pedal, hold with the mouse
 - Top bar: **Reset** and **Quit**
-- Pedals: **GAS**, **BRAKE**, and **CLUTCH**
-- Two spinning gears visualize engine and gearbox motion
 
 Keyboard controls:
-- `W`/`S` or arrow keys: gas/brake
-- `A`/`D` or left/right arrows: steer
+- `W` or `Up`: throttle
 - `C` or `Shift`: clutch
 - `1`-`5`: forward gears
-- `R`: reverse
 - `N`: neutral
 - `Home`: reset
 
-Hold the clutch before shifting at speed. Arcade mode has been removed.
+Hold the clutch before shifting above 1500 RPM. The redline is 6500 RPM and the maximum is 7500 RPM.
