@@ -4,9 +4,19 @@ import time
 IDLE_RPM = 800.0
 MAX_RPM = 7500.0
 REDLINE_RPM = 6500.0
-MAX_SPEED_KMH = 200.0
+MAX_SPEED_KMH = 240.0
 BACKGROUND = "#000000"
 GEAR_RATIOS = {-1: 3.0, 0: 1.0, 1: 3.5, 2: 2.1, 3: 1.4, 4: 1.0, 5: 0.8}
+GEAR_RPM_FACTOR = 28.0
+ARROW_GEAR_MOVES = {
+    1: {"Right": 3, "Down": 2},
+    2: {"Up": 1, "Right": 4},
+    3: {"Left": 1, "Right": 5, "Down": 0},
+    4: {"Up": 0, "Left": 2, "Right": -1},
+    5: {"Left": 3, "Down": -1},
+    -1: {"Up": 5, "Left": 4},
+    0: {"Up": 3, "Down": 4, "Left": 1, "Right": 5},
+}
 
 
 def clamp(value, minimum, maximum):
@@ -236,7 +246,7 @@ class GameApp:
         self.canvas.create_text(
             300,
             680,
-            text="DRAG GEAR STICK",
+            text="DRAG OR USE ARROW KEYS TO SHIFT",
             fill="#cfd8dc",
             font=("Arial", 10),
             tags="static",
@@ -273,24 +283,29 @@ class GameApp:
         return self.mouse_clutch or self.key_down("c", "Shift_L", "Shift_R")
 
     def throttle_active(self):
-        return self.key_down("w", "Up")
+        return self.key_down("w")
 
     def brake_active(self):
-        return self.key_down("s", "Down")
+        return self.key_down("s")
 
     def request_gear(self, target):
         if target == self.gear:
             self.knob_x, self.knob_y = self.gear_positions[target]
             return
-        if target == 0 or self.clutch_active() or self.engine_rpm < 1500.0:
+        if target == 0 or self.clutch_active() or self.engine_rpm < REDLINE_RPM:
             self.gear = target
             self.knob_x, self.knob_y = self.gear_positions[target]
             self.notify(f"Gear {self.gear_text(target)}")
         else:
             self.knob_x, self.knob_y = self.gear_positions[self.gear]
-            self.notify("Hold CLUTCH before shifting")
+            self.notify("Hold CLUTCH before shifting at redline")
 
     def handle_gear_key(self, key):
+        if key in ("Left", "Right", "Up", "Down"):
+            moves = ARROW_GEAR_MOVES.get(self.gear, {})
+            if key in moves:
+                self.request_gear(moves[key])
+            return
         if key in "12345":
             target = int(key)
         elif key == "r":
@@ -328,7 +343,7 @@ class GameApp:
         x0, y0, x1, y1 = self.clutch_rect
         if x0 <= x <= x1 and y0 <= y <= y1:
             self.mouse_clutch = True
-        elif math.hypot(x - self.knob_x, y - self.knob_y) <= 30:
+        elif math.hypot(x - self.knob_x, y - self.knob_y) <= 40:
             self.dragging_gear = True
         self.update_display()
 
@@ -354,7 +369,7 @@ class GameApp:
                 if distance < nearest_distance:
                     nearest_gear = gear
                     nearest_distance = distance
-            if nearest_distance <= 70:
+            if nearest_distance <= 75:
                 self.request_gear(nearest_gear)
             self.knob_x, self.knob_y = self.gear_positions[self.gear]
         self.update_display()
@@ -364,37 +379,42 @@ class GameApp:
         throttle = self.throttle_active()
         brake = self.brake_active()
         clutch = self.clutch_active()
-        acceleration = 0.0
-        if self.gear != 0 and not clutch and throttle:
-            direction = 1 if self.gear > 0 else -1
-            acceleration = direction * 220.0 / max(1, abs(self.gear))
-        if brake:
-            if self.speed > 2.0:
-                acceleration -= 240.0
-            elif self.speed < -2.0:
-                acceleration += 240.0
-            else:
-                acceleration = 0.0
-                self.speed = 0.0
-        acceleration -= self.speed * 0.35
-        self.speed += acceleration * elapsed
-        self.speed = clamp(self.speed, -120.0, 320.0)
-        if abs(self.speed) < 0.5 and not throttle:
-            self.speed = 0.0
-        if clutch or self.gear == 0 or abs(self.speed) < 5.0:
-            target_rpm = IDLE_RPM + (5500.0 if throttle else 0.0)
+        ratio = GEAR_RATIOS.get(self.gear, 1.0)
+        if clutch or self.gear == 0:
+            target_rpm = IDLE_RPM + (6500.0 if throttle else 0.0)
             response = 6.0
         else:
-            ratio = GEAR_RATIOS.get(self.gear, 1.0)
             target_rpm = max(
                 IDLE_RPM,
-                abs(self.speed) * ratio * 10.0 + (500.0 if throttle else 0.0),
+                abs(self.speed) * ratio * GEAR_RPM_FACTOR
+                + (300.0 if throttle else 0.0),
             )
             response = 4.0
         self.engine_rpm += (target_rpm - self.engine_rpm) * (
             1.0 - math.exp(-response * elapsed)
         )
         self.engine_rpm = clamp(self.engine_rpm, 0.0, MAX_RPM)
+        acceleration = 0.0
+        if throttle and self.gear != 0 and not clutch and self.engine_rpm < MAX_RPM:
+            direction = 1 if self.gear > 0 else -1
+            acceleration = direction * (30.0 + ratio * 10.0)
+        if brake:
+            if self.speed > 2.0:
+                self.speed -= 120.0 * elapsed
+            elif self.speed < -2.0:
+                self.speed += 120.0 * elapsed
+            else:
+                self.speed = 0.0
+        elif not throttle:
+            coast = 15.0 if clutch or self.gear == 0 else 8.0
+            if self.speed > 0.0:
+                self.speed = max(0.0, self.speed - coast * elapsed)
+            elif self.speed < 0.0:
+                self.speed = min(0.0, self.speed + coast * elapsed)
+        self.speed += acceleration * elapsed
+        self.speed = clamp(self.speed, -80.0, MAX_SPEED_KMH)
+        if abs(self.speed) < 0.5 and not throttle:
+            self.speed = 0.0
         if previous_rpm < REDLINE_RPM <= self.engine_rpm:
             self.notify("REDLINE - shift up or press CLUTCH")
         if previous_rpm < MAX_RPM <= self.engine_rpm:
@@ -495,7 +515,7 @@ class GameApp:
             text = (
                 f"GEAR {self.gear_text(self.gear)} | {speed_kmh} km/h | "
                 f"{int(self.engine_rpm)} RPM | Clutch {clutch} | "
-                "W/S throttle/brake, C/Shift clutch, drag gears or 1-5/R/N, Home reset"
+                "W/S throttle/brake, C/Shift clutch, arrows/drag shift, 1-5/R/N, Home reset"
             )
         self.status.config(text=text)
 
