@@ -442,7 +442,7 @@ class GameApp:
         rpm_angle = self.gauge_angle(self.engine_rpm, MAX_RPM)
         rpm_color = "#ff5252" if self.engine_rpm >= REDLINE_RPM else "#ffffff"
         self.draw_needle(250, 230, 160, rpm_angle, rpm_color)
-        speed_kmh = min(MAX_SPEED_KMH, abs(self.speed) * 0.6)
+        speed_kmh = min(MAX_SPEED_KMH, abs(self.speed))
         speed_angle = self.gauge_angle(speed_kmh, MAX_SPEED_KMH)
         self.draw_needle(750, 230, 160, speed_angle, "#90caf9")
         pressed = self.clutch_active()
@@ -511,7 +511,7 @@ class GameApp:
             text = self.message
         else:
             clutch = "IN" if self.clutch_active() else "OUT"
-            speed_kmh = int(abs(self.speed) * 0.6)
+            speed_kmh = int(abs(self.speed))
             text = (
                 f"GEAR {self.gear_text(self.gear)} | {speed_kmh} km/h | "
                 f"{int(self.engine_rpm)} RPM | Clutch {clutch} | "
