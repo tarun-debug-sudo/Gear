@@ -29,7 +29,7 @@ Keyboard controls:
 - `N`: neutral
 - `Home`: reset
 
-Shift below the redline, or hold the clutch to shift at/above the redline. Higher gears allow higher speeds. The redline is 6500 RPM and the maximum is 7500 RPM.
+Shift freely below the RPM limit; hold the clutch to shift at 7500 RPM. For quick upshifts, press **Right** for **2→3** and **4→5**. Higher gears allow higher speeds. The redline is 6500 RPM and the maximum is 7500 RPM.
 
 ## Sound and efficient shifting
 

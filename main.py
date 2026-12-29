@@ -14,9 +14,9 @@ GEAR_RATIOS = {-1: 3.0, 0: 1.0, 1: 3.5, 2: 2.1, 3: 1.4, 4: 1.0, 5: 0.8}
 GEAR_RPM_FACTOR = 28.0
 ARROW_GEAR_MOVES = {
     1: {"Right": 3, "Down": 2},
-    2: {"Up": 1, "Right": 4},
+    2: {"Up": 1, "Right": 3},
     3: {"Left": 1, "Right": 5, "Down": 0},
-    4: {"Up": 0, "Left": 2, "Right": -1},
+    4: {"Up": 3, "Left": 2, "Right": 5},
     5: {"Left": 3, "Down": -1},
     -1: {"Up": 5, "Left": 4},
     0: {"Up": 3, "Down": 4, "Left": 1, "Right": 5},
@@ -409,7 +409,7 @@ class GameApp:
         if target == self.gear:
             self.knob_x, self.knob_y = self.gear_positions[target]
             return
-        if target == 0 or self.clutch_active() or self.engine_rpm < REDLINE_RPM:
+        if target == 0 or self.clutch_active() or self.engine_rpm < MAX_RPM:
             previous_gear = self.gear
             previous_rpm = self.engine_rpm
             self.gear = target
@@ -427,7 +427,7 @@ class GameApp:
         else:
             self.knob_x, self.knob_y = self.gear_positions[self.gear]
             self.sound.play_tone(300, 0.12)
-            self.notify("Hold CLUTCH before shifting at redline")
+            self.notify("Hold CLUTCH at the RPM limit before shifting")
 
     def handle_gear_key(self, key):
         if key in ("Left", "Right", "Up", "Down"):
@@ -478,7 +478,7 @@ class GameApp:
         x0, y0, x1, y1 = self.clutch_rect
         if x0 <= x <= x1 and y0 <= y <= y1:
             self.mouse_clutch = True
-        elif math.hypot(x - self.knob_x, y - self.knob_y) <= 40:
+        elif math.hypot(x - self.knob_x, y - self.knob_y) <= 50:
             self.dragging_gear = True
         self.update_display()
 
