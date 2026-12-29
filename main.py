@@ -1,8 +1,5 @@
-import io
 import math
-import struct
 import time
-import wave
 
 IDLE_RPM = 800.0
 MAX_RPM = 7500.0
@@ -27,112 +24,6 @@ def clamp(value, minimum, maximum):
     return max(minimum, min(maximum, value))
 
 
-class SoundManager:
-    def __init__(self, root):
-        self.root = root
-        self.enabled = True
-        self.engine_band = None
-        self.engine_sounds = {}
-        try:
-            import winsound
-
-            self.winsound = winsound
-        except ImportError:
-            self.winsound = None
-
-    def toggle(self):
-        self.enabled = not self.enabled
-        if not self.enabled:
-            self.stop()
-        else:
-            self.engine_band = None
-        return self.enabled
-
-    def tone_wav(self, frequency, duration):
-        sample_rate = 22050
-        frame_count = int(sample_rate * duration)
-        buffer = io.BytesIO()
-        with wave.open(buffer, "wb") as output:
-            output.setnchannels(1)
-            output.setsampwidth(2)
-            output.setframerate(sample_rate)
-            frames = bytearray()
-            for index in range(frame_count):
-                time_value = index / sample_rate
-                attack = min(1.0, index / (sample_rate * 0.01))
-                release = min(1.0, (frame_count - index) / (sample_rate * 0.02))
-                envelope = max(0.0, min(attack, release))
-                sample = int(
-                    12000
-                    * envelope
-                    * math.sin(2.0 * math.pi * frequency * time_value)
-                )
-                frames.extend(struct.pack("<h", sample))
-            output.writeframes(bytes(frames))
-        return buffer.getvalue()
-
-    def engine_wav(self, band, frequency):
-        if band in self.engine_sounds:
-            return self.engine_sounds[band]
-        sample_rate = 22050
-        buffer = io.BytesIO()
-        with wave.open(buffer, "wb") as output:
-            output.setnchannels(1)
-            output.setsampwidth(2)
-            output.setframerate(sample_rate)
-            frames = bytearray()
-            for index in range(sample_rate):
-                time_value = index / sample_rate
-                modulation = 0.75 + 0.25 * math.sin(2.0 * math.pi * 4.0 * time_value)
-                value = modulation * (
-                    0.6 * math.sin(2.0 * math.pi * frequency * time_value)
-                    + 0.3 * math.sin(2.0 * math.pi * frequency * 2.0 * time_value)
-                    + 0.1 * math.sin(2.0 * math.pi * frequency * 3.0 * time_value)
-                )
-                frames.extend(struct.pack("<h", int(10000 * value)))
-            output.writeframes(bytes(frames))
-        self.engine_sounds[band] = buffer.getvalue()
-        return self.engine_sounds[band]
-
-    def play_tone(self, frequency=880, duration=0.08):
-        if not self.enabled:
-            return
-        if self.winsound is None:
-            self.root.bell()
-            return
-        self.winsound.PlaySound(
-            self.tone_wav(frequency, duration),
-            self.winsound.SND_MEMORY | self.winsound.SND_ASYNC,
-        )
-
-    def set_engine_rpm(self, rpm):
-        if not self.enabled or self.winsound is None:
-            return
-        if rpm < 1500:
-            band, frequency = 0, 45
-        elif rpm < 3000:
-            band, frequency = 1, 65
-        elif rpm < 4500:
-            band, frequency = 2, 85
-        elif rpm < 6000:
-            band, frequency = 3, 110
-        else:
-            band, frequency = 4, 140
-        if band != self.engine_band:
-            self.engine_band = band
-            self.winsound.PlaySound(
-                self.engine_wav(band, frequency),
-                self.winsound.SND_MEMORY
-                | self.winsound.SND_ASYNC
-                | self.winsound.SND_LOOP,
-            )
-
-    def stop(self):
-        self.engine_band = None
-        if self.winsound is not None:
-            self.winsound.PlaySound(None, self.winsound.SND_PURGE)
-
-
 class GameApp:
     def __init__(self):
         import tkinter as tk
@@ -142,7 +33,6 @@ class GameApp:
         self.root.title("RPM Clutch Challenge")
         self.root.geometry("1000x760")
         self.root.configure(bg=BACKGROUND)
-        self.sound = SoundManager(self.root)
         bar = tk.Frame(self.root, bg="#1c1c26")
         bar.pack(side="top", fill="x")
         tk.Label(
@@ -158,10 +48,6 @@ class GameApp:
         tk.Button(
             bar, text="Quit", command=self.quit_all, bg="#444444", fg="white"
         ).pack(side="left", padx=6, pady=6)
-        self.sound_button = tk.Button(
-            bar, text="Sound: On", command=self.toggle_sound, bg="#00838f", fg="white"
-        )
-        self.sound_button.pack(side="left", padx=6, pady=6)
         self.status = tk.Label(
             self.root, bg=BACKGROUND, fg="#ffffff", anchor="w", font=("Arial", 11)
         )
@@ -179,7 +65,6 @@ class GameApp:
         self.message = ""
         self.message_until = 0.0
         self.efficient_shift_until = 0.0
-        self.previous_clutch = False
         self.clutch_rect = (800, 480, 930, 650)
         self.gear_positions = {}
         self.knob_x = 0.0
@@ -414,7 +299,6 @@ class GameApp:
             previous_rpm = self.engine_rpm
             self.gear = target
             self.knob_x, self.knob_y = self.gear_positions[target]
-            self.sound.play_tone(660, 0.06)
             if (
                 previous_gear > 0
                 and target > previous_gear
@@ -426,7 +310,6 @@ class GameApp:
                 self.notify(f"Gear {self.gear_text(target)}")
         else:
             self.knob_x, self.knob_y = self.gear_positions[self.gear]
-            self.sound.play_tone(300, 0.12)
             self.notify("Hold CLUTCH at the RPM limit before shifting")
 
     def handle_gear_key(self, key):
@@ -453,13 +336,8 @@ class GameApp:
         self.mouse_clutch = False
         self.dragging_gear = False
         self.efficient_shift_until = 0.0
-        self.previous_clutch = False
         self.knob_x, self.knob_y = self.gear_positions[self.gear]
         self.notify("Reset")
-
-    def toggle_sound(self):
-        enabled = self.sound.toggle()
-        self.sound_button.config(text=f"Sound: {'On' if enabled else 'Off'}")
 
     def notify(self, text):
         self.message = text
@@ -514,9 +392,6 @@ class GameApp:
         throttle = self.throttle_active()
         brake = self.brake_active()
         clutch = self.clutch_active()
-        if clutch != self.previous_clutch:
-            self.sound.play_tone(440 if clutch else 520, 0.04)
-            self.previous_clutch = clutch
         ratio = GEAR_RATIOS.get(self.gear, 1.0)
         if clutch or self.gear == 0:
             target_rpm = IDLE_RPM + (6500.0 if throttle else 0.0)
@@ -532,7 +407,6 @@ class GameApp:
             1.0 - math.exp(-response * elapsed)
         )
         self.engine_rpm = clamp(self.engine_rpm, 0.0, MAX_RPM)
-        self.sound.set_engine_rpm(self.engine_rpm)
         acceleration = 0.0
         if throttle and self.gear != 0 and not clutch and self.engine_rpm < MAX_RPM:
             direction = 1 if self.gear > 0 else -1
@@ -557,13 +431,10 @@ class GameApp:
         if abs(self.speed) < 0.5 and not throttle:
             self.speed = 0.0
         if previous_rpm < SHIFT_RPM <= self.engine_rpm:
-            self.sound.play_tone(880, 0.08)
             self.notify("SHIFT NOW")
         if previous_rpm < REDLINE_RPM <= self.engine_rpm:
-            self.sound.play_tone(1200, 0.15)
             self.notify("REDLINE - shift up or press CLUTCH")
         if previous_rpm < MAX_RPM <= self.engine_rpm:
-            self.sound.play_tone(1200, 0.20)
             self.notify("RPM LIMIT REACHED - shift up or press CLUTCH")
 
     def draw_needle(self, cx, cy, radius, angle, color):
@@ -698,7 +569,6 @@ class GameApp:
         self.root.after(33, self.animate)
 
     def quit_all(self):
-        self.sound.stop()
         self.root.destroy()
 
     def run(self):
