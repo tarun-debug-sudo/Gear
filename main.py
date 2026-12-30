@@ -19,6 +19,7 @@ DRAG_COEFFICIENT = 0.32
 FRONTAL_AREA = 2.2
 ROLLING_RESISTANCE = 150.0
 BRAKE_FORCE = 10000.0
+TRACTION_CONTROL = 0.85
 TORQUE_CURVE = (
     (800.0, 80.0),
     (2000.0, 160.0),
@@ -124,6 +125,8 @@ class GameApp:
         self.top_speed_kmh = 0.0
         self.run_time = 0.0
         self.best_score = 0
+        self.traction_control_active = False
+        self.drive_force_smoothed = 0.0
         self.clutch_rect = (800, 480, 930, 650)
         self.gear_positions = {}
         self.knob_x = 0.0
@@ -307,6 +310,16 @@ class GameApp:
         self.knob_x, self.knob_y = self.gear_positions[self.gear]
 
     def create_display(self):
+        self.canvas.create_rectangle(
+            20,
+            55,
+            980,
+            690,
+            fill="#101018",
+            outline="#37474f",
+            width=2,
+            tags="static",
+        )
         self.draw_gauge(
             250,
             230,
@@ -445,6 +458,8 @@ class GameApp:
         self.efficient_shifts = 0
         self.top_speed_kmh = 0.0
         self.run_time = 0.0
+        self.traction_control_active = False
+        self.drive_force_smoothed = 0.0
         self.knob_x, self.knob_y = self.gear_positions[self.gear]
         self.notify("Reset")
         self.update_display()
@@ -614,6 +629,15 @@ class GameApp:
             if time.monotonic() < self.efficient_shift_until and clutch_torque > 0.0:
                 drive_force *= 1.2
 
+        max_traction_force = TRACTION_CONTROL * VEHICLE_MASS * 9.81
+        self.traction_control_active = abs(drive_force) > max_traction_force
+        if self.traction_control_active:
+            drive_force = math.copysign(max_traction_force, drive_force)
+        self.drive_force_smoothed = approach(
+            self.drive_force_smoothed, drive_force, 20000.0 * elapsed
+        )
+        drive_force = self.drive_force_smoothed
+
         self.engine_rpm = clamp(self.engine_rpm, 0.0, MAX_RPM)
         self.limiter_active = self.engine_rpm >= MAX_RPM - 50.0
         speed = self.speed
@@ -687,6 +711,28 @@ class GameApp:
             tags="dynamic",
         )
 
+    def draw_warning_light(self, x, y, label, active):
+        color = "#ff5252" if active else "#37474f"
+        self.canvas.create_oval(
+            x - 7,
+            y - 7,
+            x + 7,
+            y + 7,
+            fill=color,
+            outline="#90a4ae",
+            width=1,
+            tags="dynamic",
+        )
+        self.canvas.create_text(
+            x + 14,
+            y,
+            text=label,
+            fill=color,
+            anchor="w",
+            font=("Arial", 9, "bold"),
+            tags="dynamic",
+        )
+
     def update_display(self, elapsed=0.0):
         self.canvas.delete("dynamic")
         score = self.efficient_shifts * 100 + int(self.top_speed_kmh) * 10
@@ -696,6 +742,35 @@ class GameApp:
             text=f"SCORE {score} | TIME {format_time(self.run_time)} | BEST {self.best_score}",
             fill="#cfd8dc",
             font=("Arial", 12, "bold"),
+            tags="dynamic",
+        )
+        self.draw_warning_light(460, 80, "BAT", not self.running)
+        self.draw_warning_light(460, 110, "OIL", self.engine_rpm < IDLE_RPM - 100.0)
+        self.draw_warning_light(460, 140, "TEMP", self.engine_rpm >= REDLINE_RPM)
+        self.draw_warning_light(460, 170, "TC", self.traction_control_active)
+        self.canvas.create_text(
+            650,
+            420,
+            text=f"GEAR {self.gear_text(self.gear)}",
+            fill="#ffca28",
+            font=("Arial", 24, "bold"),
+            tags="dynamic",
+        )
+        self.canvas.create_text(
+            650,
+            450,
+            text="MANUAL",
+            fill="#cfd8dc",
+            font=("Arial", 10, "bold"),
+            tags="dynamic",
+        )
+        clutch_text = "IN" if self.clutch_active() else "OUT"
+        self.canvas.create_text(
+            650,
+            475,
+            text=f"CLUTCH {clutch_text}",
+            fill="#cfd8dc",
+            font=("Arial", 10),
             tags="dynamic",
         )
         rpm_angle = self.gauge_angle(self.engine_rpm, MAX_RPM)

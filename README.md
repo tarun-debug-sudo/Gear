@@ -19,6 +19,7 @@ On-screen controls:
 - **CLUTCH** pedal with press shadow/depression effect
 - Top bar: **Start/Stop**, **Reset**, and **Quit**
 - Analog shift light: green `SHIFT` near the redline, red `REDLINE` at the limit
+- Car dashboard with gear/clutch readout and BAT/OIL/TEMP/TC warning lights
 
 Keyboard controls:
 - `W`/`S`: throttle/brake
@@ -37,6 +38,7 @@ Shift freely below the RPM limit; hold the clutch to shift at 7500 RPM. For quic
 - Engine torque curve, inertia, idle control, and RPM limiter
 - Gradual clutch engagement and slip
 - Gear ratios, final drive, drivetrain efficiency, drag, rolling resistance, and braking
+- Traction control and smoothed drive force for efficient acceleration
 
 ## Efficient shifting
 
