@@ -8,6 +8,8 @@ MAX_RPM = 7500.0
 REDLINE_RPM = 7000.0
 MAX_SPEED_KMH = 350.0
 CAR_NAME = "BMW M5"
+DASHBOARD_WIDTH = 1000
+DASHBOARD_HEIGHT = 500
 GEAR_RATIOS = {-1: 3.5, 0: 1.0, 1: 4.7, 2: 3.2, 3: 2.2, 4: 1.7, 5: 1.3, 6: 0.9}
 VEHICLE_MASS = 1880.0
 WHEEL_RADIUS = 0.35
@@ -97,12 +99,13 @@ class GameApp:
         self.tk = tk
         self.root = tk.Tk()
         self.root.title(f"{CAR_NAME} - Gear Dashboard")
-        self.root.geometry("1000x1050")
+        self.root.geometry("1000x800")
         self.root.grid_columnconfigure(0, weight=1)
+        self.root.grid_rowconfigure(3, weight=1)
+        self.dashboard_scale_x = 1.0
+        self.dashboard_scale_y = 1.0
         self.theme_name, self.brightness = "RETRO", 1.0
         self.c = self.make_palette()
-        self.road_c = THEMES[self.theme_name]
-        self.city_ready = False
         self.mode, self.gear = "NORMAL", 0
         self.speed = self.distance = self.heading = self.steering = 0.0
         self.display_speed_kmh = 0.0
@@ -151,12 +154,10 @@ class GameApp:
         self.options_frame.grid(row=2, column=0, sticky="ew")
         self.options_frame.grid_remove()
         self.create_options_panel()
-        self.road_canvas = tk.Canvas(self.root, width=1000, height=250, bg=self.road_c["sky"], highlightthickness=0)
-        self.road_canvas.grid(row=3, column=0, sticky="ew")
-        self.canvas = tk.Canvas(self.root, width=1000, height=500, bg=self.c["background"], highlightthickness=0)
-        self.canvas.grid(row=4, column=0, sticky="ew")
+        self.canvas = tk.Canvas(self.root, width=DASHBOARD_WIDTH, height=DASHBOARD_HEIGHT, bg=self.c["background"], highlightthickness=0)
+        self.canvas.grid(row=3, column=0, sticky="nsew")
         self.status = tk.Label(self.root, bg=self.c["background"], fg=self.c["amber"], anchor="w", font=("Arial", 10))
-        self.status.grid(row=5, column=0, sticky="ew")
+        self.status.grid(row=4, column=0, sticky="ew")
         try:
             self.root.attributes("-fullscreen", True)
         except self.tk.TclError:
@@ -166,7 +167,6 @@ class GameApp:
         self.refresh_controls()
         self.last_tick = time.monotonic()
         self.update_display()
-        self.render_road()
         self.update_status()
 
     @property
@@ -268,13 +268,10 @@ class GameApp:
 
     def apply_theme(self):
         self.c = self.make_palette()
-        self.road_c = THEMES[self.theme_name]
-        self.city_ready = False
         self.root.configure(bg=self.c["background"])
         self.top_bar.configure(bg=self.c["panel"])
         self.controls.configure(bg=self.c["background"])
         self.options_frame.configure(bg=self.c["background"])
-        self.road_canvas.configure(bg=self.road_c["sky"])
         self.canvas.configure(bg=self.c["background"])
         self.status.configure(bg=self.c["background"], fg=self.c["amber"])
         for button in self.themed_buttons:
@@ -282,7 +279,6 @@ class GameApp:
         self.canvas.delete("static")
         self.create_display()
         self.refresh_controls()
-        self.render_road()
         self.update_display()
 
     def cycle_mode(self):
@@ -328,7 +324,6 @@ class GameApp:
         self.refresh_controls()
         self.notify(f"{label}: {'ON' if value else 'OFF'}")
         self.update_display()
-        self.render_road()
 
     def toggle_headlights(self):
         self.toggle_flag("headlights", "Headlights")
@@ -339,7 +334,7 @@ class GameApp:
             self.right_signal = self.hazards = False
         self.refresh_controls()
         self.notify(f"Left signal: {'ON' if self.left_signal else 'OFF'}")
-        self.render_road()
+        self.update_display()
 
     def toggle_right_signal(self):
         self.right_signal = not self.right_signal
@@ -347,7 +342,7 @@ class GameApp:
             self.left_signal = self.hazards = False
         self.refresh_controls()
         self.notify(f"Right signal: {'ON' if self.right_signal else 'OFF'}")
-        self.render_road()
+        self.update_display()
 
     def toggle_hazards(self):
         self.hazards = not self.hazards
@@ -355,7 +350,7 @@ class GameApp:
             self.left_signal = self.right_signal = False
         self.refresh_controls()
         self.notify(f"Hazards: {'ON' if self.hazards else 'OFF'}")
-        self.render_road()
+        self.update_display()
 
     def toggle_wipers(self):
         self.toggle_flag("wipers", "Wipers")
@@ -375,7 +370,7 @@ class GameApp:
         self.windshield = not self.windshield
         self.refresh_controls()
         self.notify(f"Windshield: {'ON' if self.windshield else 'OFF'}")
-        self.render_road()
+        self.update_display()
 
     def toggle_four_wheel_drive(self):
         self.toggle_flag("four_wheel_drive", "Four-wheel drive")
@@ -393,13 +388,13 @@ class GameApp:
         self.weather = "CLEAR" if self.weather == "RAIN" else "RAIN"
         self.refresh_controls()
         self.notify(f"Weather: {self.weather}")
-        self.render_road()
+        self.update_display()
 
     def toggle_offroad(self):
         self.surface = "ROAD" if self.surface == "OFFROAD" else "OFFROAD"
         self.refresh_controls()
         self.notify(f"Surface: {self.surface}")
-        self.render_road()
+        self.update_display()
 
     def toggle_options_panel(self):
         if self.photo_mode:
@@ -501,8 +496,32 @@ class GameApp:
         self.draw_gear_pattern()
         self.canvas.create_text(900, 335, text="CLUTCH", fill=self.c["amber"], font=("Arial", 12, "bold"), tags="static")
         self.canvas.create_text(500, 475, text="DRAG OR USE ARROW KEYS TO SHIFT", fill=self.c["face"], font=("Arial", 9), tags="static")
+        self.scale_dashboard_items("static")
+
+    def scale_dashboard_items(self, tag):
+        if self.dashboard_scale_x != 1.0 or self.dashboard_scale_y != 1.0:
+            self.canvas.scale(tag, 0, 0, self.dashboard_scale_x, self.dashboard_scale_y)
+
+    def resize_dashboard(self, event):
+        if event.width <= 1 or event.height <= 1:
+            return
+        scale_x = event.width / DASHBOARD_WIDTH
+        scale_y = event.height / DASHBOARD_HEIGHT
+        if scale_x == self.dashboard_scale_x and scale_y == self.dashboard_scale_y:
+            return
+        self.dashboard_scale_x = scale_x
+        self.dashboard_scale_y = scale_y
+        self.canvas.delete("static")
+        self.canvas.delete("dynamic")
+        self.canvas.delete("windshield")
+        self.create_display()
+        self.update_display()
+
+    def dashboard_point(self, x, y):
+        return x / self.dashboard_scale_x, y / self.dashboard_scale_y
 
     def bind_events(self):
+        self.canvas.bind("<Configure>", self.resize_dashboard)
         self.canvas.bind("<ButtonPress-1>", self.on_press)
         self.canvas.bind("<B1-Motion>", self.on_motion)
         self.root.bind_all("<ButtonRelease-1>", self.on_release)
@@ -564,7 +583,6 @@ class GameApp:
         elif name == "right":
             self.mouse_right = True
         self.update_display()
-        self.render_road()
 
     def request_gear(self, target):
         if target == self.gear:
@@ -639,7 +657,6 @@ class GameApp:
         self.notify("Reset")
         self.refresh_controls()
         self.update_display()
-        self.render_road()
         self.update_status()
 
     def start_animation(self):
@@ -696,7 +713,7 @@ class GameApp:
         return "R" if gear == -1 else "N" if gear == 0 else str(gear)
 
     def on_press(self, event):
-        x, y = self.canvas.canvasx(event.x), self.canvas.canvasy(event.y)
+        x, y = self.dashboard_point(self.canvas.canvasx(event.x), self.canvas.canvasy(event.y))
         x0, y0, x1, y1 = self.clutch_rect
         if x0 <= x <= x1 and y0 <= y <= y1:
             self.mouse_clutch = True
@@ -706,7 +723,7 @@ class GameApp:
 
     def on_motion(self, event):
         if self.dragging_gear:
-            self.knob_x, self.knob_y = self.canvas.canvasx(event.x), self.canvas.canvasy(event.y)
+            self.knob_x, self.knob_y = self.dashboard_point(self.canvas.canvasx(event.x), self.canvas.canvasy(event.y))
             self.update_display()
 
     def on_release(self, event):
@@ -717,7 +734,7 @@ class GameApp:
             self.dragging_gear = False
             pointer_x = self.canvas.winfo_pointerx() - self.canvas.winfo_rootx()
             pointer_y = self.canvas.winfo_pointery() - self.canvas.winfo_rooty()
-            x, y = self.canvas.canvasx(pointer_x), self.canvas.canvasy(pointer_y)
+            x, y = self.dashboard_point(self.canvas.canvasx(pointer_x), self.canvas.canvasy(pointer_y))
             nearest_gear, nearest_distance = self.gear, float("inf")
             for gear, position in self.gear_positions.items():
                 distance = math.hypot(x - position[0], y - position[1])
@@ -727,7 +744,6 @@ class GameApp:
                 self.request_gear(nearest_gear)
             self.knob_x, self.knob_y = self.gear_positions[self.gear]
         self.update_display()
-        self.render_road()
 
     def wheel_rpm_for_gear(self, gear):
         if gear == 0:
@@ -784,7 +800,6 @@ class GameApp:
             self.notify("Ghost off")
         self.refresh_controls()
         self.update_display()
-        self.render_road()
 
     def ghost_distance_at(self, seconds):
         if not self.ghost_samples:
@@ -1074,188 +1089,14 @@ class GameApp:
             footer = "PHOTO MODE | Press P to exit"
         if footer:
             self.canvas.create_text(500, 487, text=footer, fill=self.c["amber"], font=("Arial", 8, "bold"), tags="dynamic")
+        self.render_windshield()
+        self.scale_dashboard_items("dynamic")
 
-    def render_road(self):
-        canvas = self.road_canvas
-        canvas.delete("road")
-        c = self.road_c
-        width, height, horizon = 1000, 250, 65
-        center = 500 + clamp(self.heading * 100.0, -80.0, 80.0)
-        if not self.city_ready:
-            canvas.delete("city")
-            canvas.create_rectangle(0, 0, width, height, fill=c["sky"], outline="", tags="city")
-            canvas.create_rectangle(0, horizon, width, height, fill="#26332d", outline="", tags="city")
-            self.draw_city(canvas, width, height, horizon, center)
-            self.city_ready = True
-        road_color = "#6d4c41" if self.surface == "OFFROAD" else c["road"]
-        top_half, bottom_half = 30.0, 400.0
-        canvas.create_polygon(center - top_half, horizon, center + top_half, horizon, center + bottom_half, height, center - bottom_half, height, fill=road_color, outline=c["line"], tags="road")
-        for side in (-1, 1):
-            canvas.create_polygon(
-                center + side * top_half, horizon,
-                center + side * (top_half + 24), horizon,
-                center + side * (bottom_half + 42), height,
-                center + side * bottom_half, height,
-                fill="#59636b", outline="", tags="road"
-            )
-        if self.headlights:
-            canvas.create_polygon(center - 100, height, center - 20, horizon, center + 20, horizon, center + 100, height, fill="#fff9c4", outline="", tags="road")
-        for side in (-1, 1):
-            canvas.create_line(center + side * top_half, horizon, center + side * bottom_half, height, fill=c["line"], width=3, tags="road")
-        phase = (self.distance * 0.02) % 1.0
-        for index in range(12):
-            start = (index / 12.0 + phase) % 1.0
-            end = min(1.0, start + 0.045)
-            if end <= start:
-                continue
-            start_y = horizon + (height - horizon) * start
-            end_y = horizon + (height - horizon) * end
-            start_half = top_half + (bottom_half - top_half) * start
-            end_half = top_half + (bottom_half - top_half) * end
-            for lane in (-0.5, 0.0, 0.5):
-                canvas.create_line(
-                    center + lane * start_half, start_y,
-                    center + lane * end_half, end_y,
-                    fill=c["line"], width=max(1, int(1 + 3 * start)), tags="road"
-                )
-        self.draw_traffic(canvas, width, height, horizon, center)
-        self.draw_player_car(canvas, width, height)
-        if self.weather == "RAIN":
-            tick = int(time.monotonic() * 12)
-            for index in range(35):
-                x, y = (index * 83 + tick * 17) % width, (index * 47 + tick * 31) % height
-                canvas.create_line(x, y, x - 3, y + 12, fill="#90caf9", width=1, tags="road")
-        if self.wipers:
-            sweep = math.sin(time.monotonic() * 6.0) * 120.0
-            canvas.create_line(250, height, 500 + sweep, horizon + 30, fill="#eceff1", width=4, tags="road")
-            canvas.create_line(750, height, 500 - sweep, horizon + 30, fill="#eceff1", width=4, tags="road")
-        blink = int(time.monotonic() * 2) % 2 == 0
-        if blink:
-            if self.left_signal or self.hazards:
-                canvas.create_text(90, 210, text="<", fill=self.c["amber"], font=("Arial", 28, "bold"), tags="road")
-            if self.right_signal or self.hazards:
-                canvas.create_text(910, 210, text=">", fill=self.c["amber"], font=("Arial", 28, "bold"), tags="road")
-        if self.ghost_enabled and self.ghost_samples:
-            ghost_x = center + clamp(self.ghost_delta * 2.0, -150.0, 150.0)
-            canvas.create_oval(ghost_x - 12, 210, ghost_x + 12, 234, outline="#b0bec5", width=2, tags="road")
-            canvas.create_text(ghost_x, 200, text="GHOST", fill="#b0bec5", font=("Arial", 8, "bold"), tags="road")
+    def render_windshield(self):
+        self.canvas.delete("windshield")
         if self.windshield:
-            self.draw_windshield(canvas, width, height)
-
-    def draw_city(self, canvas, width, height, horizon, center):
-        for index in range(18):
-            x = index * 58 - 20
-            building_height = 25 + (index * 37) % 55
-            canvas.create_rectangle(x, horizon - building_height, x + 50, horizon, fill="#26333d", outline="#46535e", tags="city")
-            for row in range(2):
-                for column in range(3):
-                    window_x = x + 7 + column * 14
-                    window_y = horizon - building_height + 8 + row * 14
-                    if window_y + 6 < horizon:
-                        color = "#ffca28" if (index + row + column) % 4 == 0 else "#58717e"
-                        canvas.create_rectangle(window_x, window_y, window_x + 5, window_y + 6, fill=color, outline="", tags="city")
-        for side in (-1, 1):
-            for index in reversed(range(5)):
-                depth = 0.12 + index * 0.17
-                base_y = horizon + (height - horizon) * depth
-                road_half = 30 + 370 * depth
-                inner_x = center + side * (road_half + 32)
-                building_width = 48 + index * 24
-                building_height = 45 + index * 28
-                if side == 1:
-                    x0, x1 = inner_x, inner_x + building_width
-                else:
-                    x0, x1 = inner_x - building_width, inner_x
-                y0, y1 = base_y - building_height, base_y + 8
-                color = ("#26343f", "#35424b", "#1f2a33")[index % 3]
-                canvas.create_rectangle(x0, y0, x1, y1, fill=color, outline="#52616b", width=2, tags="city")
-                canvas.create_rectangle(x0 + 5, y0 - 6, x1 - 5, y0, fill="#18232b", outline="#52616b", tags="city")
-                columns = 3 if building_width > 65 else 2
-                for row in range(3):
-                    for column in range(columns):
-                        window_x = x0 + 10 + column * (building_width - 20) / columns
-                        window_y = y0 + 12 + row * 18
-                        if window_x + 7 < x1 - 5 and window_y + 8 < y1 - 5:
-                            window_color = "#ffca28" if (index + row + column + (side == 1)) % 4 == 0 else "#6f8794"
-                            canvas.create_rectangle(window_x, window_y, window_x + 7, window_y + 8, fill=window_color, outline="", tags="city")
-                if index % 2 == 0:
-                    antenna_x = (x0 + x1) / 2
-                    canvas.create_line(antenna_x, y0 - 6, antenna_x, y0 - 20, fill="#87949e", width=1, tags="city")
-
-    def draw_traffic(self, canvas, width, height, horizon, center):
-        for depth in (0.25, 0.5, 0.75):
-            for side in (-1, 1):
-                road_half = 30 + 370 * depth
-                x = center + side * (road_half + 18)
-                y = horizon + (height - horizon) * depth
-                pole_height = 25 + 35 * depth
-                canvas.create_line(x, y, x, y - pole_height, fill="#87949e", width=max(1, int(1 + 2 * depth)), tags="road")
-                canvas.create_oval(x - 4, y - pole_height - 4, x + 4, y - pole_height + 4, fill="#ffca28", outline="#fff9c4", tags="road")
-        depth = 0.32
-        x = center + 30 + 370 * depth + 35
-        y = horizon + (height - horizon) * depth
-        canvas.create_line(x, y, x, y - 65, fill="#87949e", width=3, tags="road")
-        canvas.create_rectangle(x - 7, y - 85, x + 7, y - 55, fill="#111111", outline="#87949e", tags="road")
-        active = int(time.monotonic() / 4) % 3
-        for index, color in enumerate(("#ff5252", "#ffca28", "#4caf50")):
-            canvas.create_oval(x - 4, y - 81 + index * 8, x + 4, y - 73 + index * 8, fill=color if index == active else "#263238", outline="", tags="road")
-        colors = ("#c62828", "#1565c0", "#f9a825", "#eceff1", "#6a1b9a")
-        for index in range(5):
-            direction = 1 if index % 2 == 0 else -1
-            phase = (index * 0.19 + self.distance * 0.012 * direction + time.monotonic() * 0.025 * direction) % 1.0
-            depth = 0.12 + phase * 0.78
-            road_half = 30 + 370 * depth
-            lane = -0.45 if direction == 1 else 0.45
-            x = center + lane * road_half
-            y = horizon + (height - horizon) * depth
-            scale = 0.3 + depth * 0.7
-            car_width, car_height = 42 * scale, 22 * scale
-            color = colors[index]
-            canvas.create_oval(x - car_width * 0.55, y + car_height * 0.25, x + car_width * 0.55, y + car_height * 0.65, fill="#111111", outline="", tags="road")
-            canvas.create_rectangle(x - car_width / 2, y - car_height / 2, x + car_width / 2, y + car_height / 2, fill=color, outline="#111111", width=1, tags="road")
-            canvas.create_polygon(
-                x - car_width * 0.28, y - car_height * 0.45,
-                x + car_width * 0.28, y - car_height * 0.45,
-                x + car_width * 0.36, y + car_height * 0.05,
-                x - car_width * 0.36, y + car_height * 0.05,
-                fill=color, outline="#111111", tags="road"
-            )
-            canvas.create_polygon(
-                x - car_width * 0.22, y - car_height * 0.35,
-                x + car_width * 0.22, y - car_height * 0.35,
-                x + car_width * 0.28, y - car_height * 0.05,
-                x - car_width * 0.28, y - car_height * 0.05,
-                fill="#8fb7c9", outline="", tags="road"
-            )
-            for wheel_side in (-1, 1):
-                wheel_x = x + wheel_side * car_width * 0.42
-                canvas.create_oval(wheel_x - 3 * scale, y + car_height * 0.25, wheel_x + 3 * scale, y + car_height * 0.55, fill="#111111", outline="", tags="road")
-            light_color = "#ff5252" if direction == 1 else "#fff9c4"
-            canvas.create_rectangle(x - car_width * 0.42, y + car_height * 0.35, x - car_width * 0.25, y + car_height * 0.48, fill=light_color, outline="", tags="road")
-            canvas.create_rectangle(x + car_width * 0.25, y + car_height * 0.35, x + car_width * 0.42, y + car_height * 0.48, fill=light_color, outline="", tags="road")
-
-    def draw_player_car(self, canvas, width, height):
-        center_x = width / 2 + self.steering * 140
-        center_y = height - 58
-        angle = math.radians(clamp(self.steering * 55 + self.heading * 25, -35, 35))
-        cosine, sine = math.cos(angle), math.sin(angle)
-
-        def transform(x, y):
-            return center_x + x * cosine - y * sine, center_y + x * sine + y * cosine
-
-        def polygon(points, fill, outline="#111111", line_width=1):
-            coordinates = [value for x, y in points for value in transform(x, y)]
-            canvas.create_polygon(*coordinates, fill=fill, outline=outline, width=line_width, tags="road")
-
-        canvas.create_oval(center_x - 55, center_y + 20, center_x + 55, center_y + 38, fill="#111111", outline="", tags="road")
-        polygon([(-42, -32), (42, -32), (50, 28), (-50, 28)], "#c62828", "#7f1d1d", 2)
-        polygon([(-28, -22), (28, -22), (34, 8), (-34, 8)], "#90caf9", "#212121")
-        polygon([(-24, -18), (24, -18), (28, -2), (-28, -2)], "#263238")
-        polygon([(-28, 12), (28, 12), (24, 23), (-24, 23)], "#263238")
-        for side in (-1, 1):
-            polygon([(side * 42 - 5, -20), (side * 42 + 5, -20), (side * 42 + 5, 18), (side * 42 - 5, 18)], "#111111", "#000000")
-            polygon([(side * 28 - 6, -34), (side * 28 + 6, -34), (side * 28 + 6, -28), (side * 28 - 6, -28)], "#fff9c4", "#fff9c4")
-            polygon([(side * 30 - 6, 25), (side * 30 + 6, 25), (side * 30 + 6, 31), (side * 30 - 6, 31)], "#ff5252", "#ff5252")
+            self.draw_windshield(self.canvas, DASHBOARD_WIDTH, DASHBOARD_HEIGHT)
+            self.scale_dashboard_items("windshield")
 
     def draw_windshield(self, canvas, width, height):
         frame = "#0b0e11"
@@ -1263,33 +1104,37 @@ class GameApp:
         glass = "#718894"
         canvas.create_polygon(
             42, 14, width - 42, 14, width - 92, height - 18, 92, height - 18,
-            fill="", outline=trim, width=3, tags="road"
+            fill="", outline=trim, width=3, tags="windshield"
         )
-        canvas.create_rectangle(0, 0, width, 14, fill=frame, outline="", tags="road")
-        canvas.create_rectangle(0, height - 18, width, height, fill=frame, outline="", tags="road")
-        canvas.create_polygon(0, 0, 48, 0, 108, height, 0, height, fill=frame, outline="", tags="road")
-        canvas.create_polygon(width, 0, width - 48, 0, width - 108, height, width, height, fill=frame, outline="", tags="road")
-        canvas.create_line(48, 14, 108, height - 18, fill="#65737d", width=2, tags="road")
-        canvas.create_line(width - 48, 14, width - 108, height - 18, fill="#65737d", width=2, tags="road")
-        canvas.create_polygon(65, 16, 300, 16, 282, 34, 78, 34, fill="#20262b", outline=trim, width=1, tags="road")
-        canvas.create_polygon(width - 65, 16, width - 300, 16, width - 282, 34, width - 78, 34, fill="#20262b", outline=trim, width=1, tags="road")
-        canvas.create_line(500, 14, 500, 31, fill=trim, width=4, tags="road")
-        canvas.create_rectangle(455, 29, 545, 49, fill="#11171c", outline="#87949e", width=2, tags="road")
-        canvas.create_rectangle(463, 33, 537, 44, fill="#354652", outline="", tags="road")
-        canvas.create_text(500, 38, text="BMW", fill="#cfd8dc", font=("Arial", 7, "bold"), tags="road")
-        canvas.create_line(145, 38, 100, 205, fill=glass, width=2, tags="road")
-        canvas.create_line(174, 38, 129, 205, fill="#405661", width=1, tags="road")
-        canvas.create_line(width - 145, 38, width - 100, 205, fill=glass, width=2, tags="road")
-        canvas.create_line(width - 174, 38, width - 129, 205, fill="#405661", width=1, tags="road")
-        canvas.create_polygon(90, height - 18, width - 90, height - 18, width - 130, height - 5, 130, height - 5, fill="#1b2126", outline=trim, width=1, tags="road")
+        canvas.create_rectangle(0, 0, width, 14, fill=frame, outline="", tags="windshield")
+        canvas.create_rectangle(0, height - 18, width, height, fill=frame, outline="", tags="windshield")
+        canvas.create_polygon(0, 0, 48, 0, 108, height, 0, height, fill=frame, outline="", tags="windshield")
+        canvas.create_polygon(width, 0, width - 48, 0, width - 108, height, width, height, fill=frame, outline="", tags="windshield")
+        canvas.create_line(48, 14, 108, height - 18, fill="#65737d", width=2, tags="windshield")
+        canvas.create_line(width - 48, 14, width - 108, height - 18, fill="#65737d", width=2, tags="windshield")
+        canvas.create_polygon(65, 16, 300, 16, 282, 34, 78, 34, fill="#20262b", outline=trim, width=1, tags="windshield")
+        canvas.create_polygon(width - 65, 16, width - 300, 16, width - 282, 34, width - 78, 34, fill="#20262b", outline=trim, width=1, tags="windshield")
+        canvas.create_line(500, 14, 500, 31, fill=trim, width=4, tags="windshield")
+        canvas.create_rectangle(455, 29, 545, 49, fill="#11171c", outline="#87949e", width=2, tags="windshield")
+        canvas.create_rectangle(463, 33, 537, 44, fill="#354652", outline="", tags="windshield")
+        canvas.create_text(500, 38, text="BMW", fill="#cfd8dc", font=("Arial", 7, "bold"), tags="windshield")
+        canvas.create_line(145, 38, 100, 205, fill=glass, width=2, tags="windshield")
+        canvas.create_line(174, 38, 129, 205, fill="#405661", width=1, tags="windshield")
+        canvas.create_line(width - 145, 38, width - 100, 205, fill=glass, width=2, tags="windshield")
+        canvas.create_line(width - 174, 38, width - 129, 205, fill="#405661", width=1, tags="windshield")
+        canvas.create_polygon(90, height - 18, width - 90, height - 18, width - 130, height - 5, 130, height - 5, fill="#1b2126", outline=trim, width=1, tags="windshield")
         if not self.wipers:
-            canvas.create_line(165, height - 25, 405, height - 45, fill="#080a0c", width=4, tags="road")
-            canvas.create_line(width - 165, height - 25, width - 405, height - 45, fill="#080a0c", width=4, tags="road")
+            canvas.create_line(165, height - 25, 405, height - 45, fill="#080a0c", width=4, tags="windshield")
+            canvas.create_line(width - 165, height - 25, width - 405, height - 45, fill="#080a0c", width=4, tags="windshield")
+        else:
+            sweep = math.sin(time.monotonic() * 6.0) * 120.0
+            canvas.create_line(250, height, 500 + sweep, 95, fill="#eceff1", width=4, tags="windshield")
+            canvas.create_line(750, height, 500 - sweep, 95, fill="#eceff1", width=4, tags="windshield")
         if self.weather == "RAIN":
             for index in range(14):
                 x = 120 + (index * 67) % 760
                 y = 45 + (index * 37) % 150
-                canvas.create_oval(x, y, x + 3, y + 7, fill="#9fc5d8", outline="", tags="road")
+                canvas.create_oval(x, y, x + 3, y + 7, fill="#9fc5d8", outline="", tags="windshield")
 
     def update_status(self):
         if self.photo_mode:
@@ -1314,7 +1159,6 @@ class GameApp:
         self.last_tick = now
         self.update_physics(elapsed)
         self.update_display(elapsed)
-        self.render_road()
         self.update_status()
         self.animation_job = self.root.after(33, self.animate)
 

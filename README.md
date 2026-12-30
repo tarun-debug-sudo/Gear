@@ -1,6 +1,6 @@
 # Gear
 
-A manual-shifting driving game written in Python with tkinter. The BMW M5 dashboard includes a city road with buildings, traffic, a turnable player car, a detailed windshield, analog gauges, a BMW-style speedometer, on-screen controls, and optional driving assists. It starts in fullscreen when the platform supports it.
+A manual-shifting BMW M5 dashboard game written in Python with tkinter. The dashboard-only interface includes a detailed windshield, analog gauges, a BMW-style speedometer, on-screen controls, and optional driving assists. It starts in fullscreen when the platform supports it, and the dashboard scales to fill the available window when fullscreen is toggled.
 
 ## Run
 
@@ -13,7 +13,7 @@ Tkinter is required. The car is a BMW M5 profile with a 7000 RPM redline, 7500 R
 ## Controls
 
 - `W`/`S`: throttle/brake
-- `A`/`D` or the on-screen `LEFT`/`RIGHT` buttons: steer and turn the player car
+- `A`/`D` or the on-screen `LEFT`/`RIGHT` buttons: steering
 - `C`, `Space`, or `Shift`: clutch
 - Arrow keys or dragging the gear knob: H-pattern shifting
 - `1`-`6`: forward gears; `R`: reverse; `N`: neutral
@@ -21,7 +21,7 @@ Tkinter is required. The car is a BMW M5 profile with a 7000 RPM redline, 7500 R
 - `I`: ignition start/stop
 - `M`: cycle ECO/NORMAL/SPORT/ULTRA SPORT
 - `U`: switch km/h and mph
-- `F` or `F11`: toggle fullscreen (enabled at startup)
+- `F` or `F11`: toggle fullscreen and resize the dashboard (enabled at startup)
 - `K`: toggle the windshield
 - `L`: headlights; `,`/`.` : left/right turn signals
 - `H`: hazard lights; `V`: windshield wipers
@@ -33,11 +33,11 @@ Tkinter is required. The car is a BMW M5 profile with a 7000 RPM redline, 7500 R
 
 The screen also provides Start/Stop, Ignition, Units, Theme, Brightness, Photo, Fullscreen, Options, GAS, BRAKE, CLUTCH, HANDBRAKE, NITRO, LEFT/RIGHT steering, gear, light, signal, hazard, wiper, windshield, 4WD, rain, off-road, rev-match, skip-shift, save, load, daily, and ghost buttons. The options panel contains seatbelt, door-ajar, parking-brake, and handbrake-turn controls.
 
-## Dashboard and road features
+## Dashboard and windshield features
 
-- City buildings with lit windows, sidewalks, streetlights, traffic lights, and moving traffic cars
-- Cached static city artwork for faster rendering; only dynamic road, traffic, and dashboard items redraw each frame
-- Visible BMW player car that rotates and shifts with A/D or on-screen steering
+- Dashboard-only display with no road, city, traffic, or external car view
+- Responsive canvas that expands to the available window in fullscreen
+- Scaled dashboard artwork, windshield, gauges, and mouse controls during resizing
 - Analog RPM gauge and BMW-style speedometer with digital readouts and a shift light
 - km/h and mph displays
 - Startup fullscreen with F/F11 toggling and a detailed windshield with A-pillars, mirror, reflections, wiper rests, rain droplets, and animated wipers
@@ -46,7 +46,7 @@ The screen also provides Start/Stop, Ignition, Units, Theme, Brightness, Photo, 
 - Live clock and date
 - Battery, oil, temperature, traction-control, seatbelt, door, parking-brake, and nitro warnings
 - Adjustable dashboard brightness and RETRO/MODERN themes
-- Photo mode for a clean dashboard/road view
+- Photo mode for a clean dashboard and windshield view
 
 ## Driving features
 
