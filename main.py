@@ -6,9 +6,9 @@ import time
 IDLE_RPM = 800.0
 MAX_RPM = 7500.0
 REDLINE_RPM = 7000.0
-MAX_SPEED_KMH = 300.0
+MAX_SPEED_KMH = 350.0
 CAR_NAME = "BMW M5"
-GEAR_RATIOS = {-1: 3.5, 0: 1.0, 1: 4.7, 2: 3.2, 3: 2.2, 4: 1.7, 5: 1.3, 6: 1.0}
+GEAR_RATIOS = {-1: 3.5, 0: 1.0, 1: 4.7, 2: 3.2, 3: 2.2, 4: 1.7, 5: 1.3, 6: 0.9}
 VEHICLE_MASS = 1880.0
 WHEEL_RADIUS = 0.35
 FINAL_DRIVE = 3.07
@@ -23,7 +23,7 @@ BRAKE_FORCE = 16000.0
 TRACTION_CONTROL = 0.9
 TORQUE_CURVE = (
     (800.0, 250.0), (2000.0, 600.0), (3000.0, 750.0), (4000.0, 750.0),
-    (5000.0, 700.0), (6000.0, 600.0), (7000.0, 450.0), (7500.0, 300.0),
+    (5000.0, 700.0), (6000.0, 600.0), (7000.0, 650.0), (7500.0, 600.0),
 )
 ARROW_GEAR_MOVES = {
     1: {"Right": 3, "Down": 2}, 2: {"Up": 1, "Right": 3},
@@ -36,9 +36,11 @@ DRIVE_MODES = {
     "ECO": {"torque_factor": 0.7, "throttle_rate": 3.0, "shift_rpm": 3000.0,
             "top_speed_kmh": 140.0, "engine_brake": 1.4, "grip": 0.9, "color": "#2e7d32"},
     "NORMAL": {"torque_factor": 1.0, "throttle_rate": 6.0, "shift_rpm": 5500.0,
-               "top_speed_kmh": 300.0, "engine_brake": 1.0, "grip": 1.0, "color": "#ffb300"},
+               "top_speed_kmh": 350.0, "engine_brake": 1.0, "grip": 1.0, "color": "#ffb300"},
     "SPORT": {"torque_factor": 1.25, "throttle_rate": 9.0, "shift_rpm": 6300.0,
-              "top_speed_kmh": 300.0, "engine_brake": 0.8, "grip": 1.1, "color": "#d84315"},
+              "top_speed_kmh": 350.0, "engine_brake": 0.8, "grip": 1.1, "color": "#d84315"},
+    "ULTRA SPORT": {"torque_factor": 1.45, "throttle_rate": 12.0, "shift_rpm": 6800.0,
+                    "top_speed_kmh": 350.0, "engine_brake": 0.65, "grip": 1.2, "color": "#b71c1c"},
 }
 THEMES = {
     "RETRO": {"background": "#000000", "panel": "#3e2723", "panel_edge": "#8d6e63",
@@ -53,7 +55,7 @@ ACHIEVEMENT_NAMES = ("First Drive", "Efficient Shifter", "Speed Demon", "Nitro U
 PRESET_KEYS = ("mode", "units", "theme_name", "brightness", "four_wheel_drive", "rev_match",
                "skip_shift_prevention", "handbrake_turn", "weather", "surface", "headlights",
                "left_signal", "right_signal", "hazards", "wipers", "seatbelt", "door_ajar",
-               "parking_brake", "nitro")
+               "parking_brake", "windshield", "nitro")
 
 
 def clamp(value, minimum, maximum):
@@ -119,12 +121,14 @@ class GameApp:
         self.units = "KM/H"
         self.headlights = self.left_signal = self.right_signal = False
         self.hazards = self.wipers = False
+        self.windshield = True
         self.weather, self.surface = "CLEAR", "ROAD"
         self.four_wheel_drive = self.rev_match = self.skip_shift_prevention = True
         self.handbrake_turn = self.door_ajar = self.parking_brake = False
         self.seatbelt = True
         self.nitro = 100.0
         self.photo_mode = self.options_open = False
+        self.fullscreen = False
         self.achievements = []
         self.daily_challenge, self.daily_goal, self.daily_completed = False, None, False
         self.ghost_enabled = self.ghost_recording = False
@@ -188,6 +192,7 @@ class GameApp:
         self.control_buttons["theme"] = self.make_button(row, "Theme: RETRO", self.cycle_theme, 13)
         self.control_buttons["brightness"] = self.make_button(row, "Bright: 100%", self.cycle_brightness, 12)
         self.control_buttons["photo"] = self.make_button(row, "Photo", self.toggle_photo_mode, 8)
+        self.control_buttons["fullscreen"] = self.make_button(row, "Fullscreen: OFF", self.toggle_fullscreen, 13)
         self.control_buttons["options"] = self.make_button(row, "Options", self.toggle_options_panel, 9)
         pedal_row = self.tk.Frame(self.controls, bg=self.c["background"])
         pedal_row.pack(side="top", fill="x")
@@ -205,6 +210,7 @@ class GameApp:
         self.control_buttons["right_signal"] = self.make_button(gear_row, "Right", self.toggle_right_signal, 8)
         self.control_buttons["hazards"] = self.make_button(gear_row, "Hazards", self.toggle_hazards, 9)
         self.control_buttons["wipers"] = self.make_button(gear_row, "Wipers", self.toggle_wipers, 8)
+        self.control_buttons["windshield"] = self.make_button(gear_row, "Windshield: ON", self.toggle_windshield, 13)
         advanced_row = self.tk.Frame(self.controls, bg=self.c["background"])
         advanced_row.pack(side="top", fill="x")
         self.control_buttons["four_wheel_drive"] = self.make_button(advanced_row, "4WD: ON", self.toggle_four_wheel_drive, 9)
@@ -236,12 +242,14 @@ class GameApp:
         self.control_buttons["units"].config(text=f"Units: {'km/h' if self.units == 'KM/H' else 'mph'}")
         self.control_buttons["theme"].config(text=f"Theme: {self.theme_name}")
         self.control_buttons["brightness"].config(text=f"Bright: {int(self.brightness * 100)}%")
+        self.control_buttons["fullscreen"].config(text=f"Fullscreen: {'ON' if self.fullscreen else 'OFF'}")
         for key, label, value in (("headlights", "Lights", self.headlights), ("left_signal", "Left", self.left_signal),
                                   ("right_signal", "Right", self.right_signal), ("hazards", "Hazards", self.hazards),
                                   ("wipers", "Wipers", self.wipers), ("four_wheel_drive", "4WD", self.four_wheel_drive),
                                   ("rev_match", "Rev match", self.rev_match), ("skip_shift", "Skip guard", self.skip_shift_prevention),
                                   ("daily", "Daily", self.daily_challenge)):
             self.control_buttons[key].config(text=f"{label}: {'ON' if value else 'OFF'}")
+        self.control_buttons["windshield"].config(text=f"Windshield: {'ON' if self.windshield else 'OFF'}")
         self.control_buttons["weather"].config(text=f"Rain: {'ON' if self.weather == 'RAIN' else 'OFF'}")
         self.control_buttons["surface"].config(text=f"Off-road: {'ON' if self.surface == 'OFFROAD' else 'OFF'}")
         self.control_buttons["ghost"].config(text=f"Ghost: {'REC' if self.ghost_recording else 'ON' if self.ghost_enabled else 'OFF'}")
@@ -343,6 +351,23 @@ class GameApp:
     def toggle_wipers(self):
         self.toggle_flag("wipers", "Wipers")
 
+    def toggle_fullscreen(self):
+        self.fullscreen = not self.fullscreen
+        try:
+            self.root.attributes("-fullscreen", self.fullscreen)
+        except self.tk.TclError:
+            self.fullscreen = False
+            self.notify("Fullscreen is unavailable")
+        else:
+            self.notify(f"Fullscreen: {'ON' if self.fullscreen else 'OFF'}")
+        self.refresh_controls()
+
+    def toggle_windshield(self):
+        self.windshield = not self.windshield
+        self.refresh_controls()
+        self.notify(f"Windshield: {'ON' if self.windshield else 'OFF'}")
+        self.render_road()
+
     def toggle_four_wheel_drive(self):
         self.toggle_flag("four_wheel_drive", "Four-wheel drive")
 
@@ -398,18 +423,22 @@ class GameApp:
         radians = math.radians(angle)
         return cx + radius * math.cos(radians), cy + radius * math.sin(radians)
 
-    def draw_gauge(self, cx, cy, radius, maximum, tick_step, label_step, redline=None, title="", unit_scale=1):
+    def draw_gauge(self, cx, cy, radius, maximum, tick_step, label_step, redline=None, title="", unit_scale=1, bmw=False):
+        face = "#101418" if bmw else self.c["face"]
+        dial_text = "#f5f5f5" if bmw else self.c["text"]
+        bezel = "#050507" if bmw else self.c["bezel"]
+        edge = "#9aa3ad" if bmw else self.c["panel_edge"]
         self.canvas.create_oval(cx - radius - 8, cy - radius - 8, cx + radius + 8, cy + radius + 8,
-                                fill=self.c["bezel"], outline=self.c["line"], width=2, tags="static")
+                                fill=bezel, outline=edge, width=2, tags="static")
         self.canvas.create_oval(cx - radius, cy - radius, cx + radius, cy + radius,
-                                fill=self.c["face"], outline=self.c["panel_edge"], width=2, tags="static")
+                                fill=face, outline=edge, width=2, tags="static")
         value = 0.0
         while value <= maximum + 0.001:
             angle = self.gauge_angle(value, maximum)
             major = abs(value % label_step) < 0.001
             outer = self.polar(cx, cy, radius - 6, angle)
             inner = self.polar(cx, cy, radius - (22 if major else 14), angle)
-            color = "#d32f2f" if redline is not None and value >= redline else self.c["text"]
+            color = "#d32f2f" if redline is not None and value >= redline else dial_text
             self.canvas.create_line(inner[0], inner[1], outer[0], outer[1], fill=color,
                                     width=2 if major else 1, tags="static")
             if major:
@@ -430,7 +459,7 @@ class GameApp:
             for index in range(25):
                 arc_points.extend(self.polar(cx, cy, radius - 10, start_angle + (end_angle - start_angle) * index / 24))
             self.canvas.create_line(*arc_points, fill="#d32f2f", width=4, tags="static")
-        self.canvas.create_text(cx, cy + 55, text=title, fill=self.c["text"],
+        self.canvas.create_text(cx, cy + 55, text=title, fill=dial_text,
                                 font=("Arial", 10, "bold"), tags="static")
 
     def draw_gear_pattern(self):
@@ -458,7 +487,8 @@ class GameApp:
         self.canvas.create_rectangle(10, 10, 990, 490, fill=self.c["panel"], outline=self.c["panel_edge"], width=2, tags="static")
         self.canvas.create_text(500, 43, text=CAR_NAME, fill=self.c["amber"], font=("Arial", 11, "bold"), tags="static")
         self.draw_gauge(210, 210, 115, MAX_RPM, 500, 1000, redline=REDLINE_RPM, title="RPM x1000", unit_scale=1000)
-        self.draw_gauge(790, 210, 115, self.speed_gauge_max(), 20, 40, title=self.speed_unit(), unit_scale=1)
+        self.draw_gauge(790, 210, 115, self.speed_gauge_max(), 25, 50, title="BMW SPEEDOMETER", unit_scale=1, bmw=True)
+        self.canvas.create_text(790, 245, text="BMW", fill="#f5f5f5", font=("Arial", 12, "bold"), tags="static")
         self.draw_gear_pattern()
         self.canvas.create_text(900, 335, text="CLUTCH", fill=self.c["amber"], font=("Arial", 12, "bold"), tags="static")
         self.canvas.create_text(500, 475, text="DRAG OR USE ARROW KEYS TO SHIFT", fill=self.c["face"], font=("Arial", 9), tags="static")
@@ -482,6 +512,8 @@ class GameApp:
                        "u": self.toggle_units, "t": self.cycle_theme, "p": self.toggle_photo_mode,
                        "o": self.toggle_options_panel, "l": self.toggle_headlights, "h": self.toggle_hazards,
                        "v": self.toggle_wipers, "g": self.toggle_ghost, "j": self.toggle_daily,
+                       "f": self.toggle_fullscreen, "F11": self.toggle_fullscreen,
+                       "k": self.toggle_windshield,
                        ",": self.toggle_left_signal, ".": self.toggle_right_signal}
             if key in actions:
                 actions[key]()
@@ -762,7 +794,7 @@ class GameApp:
         if data.get("surface") in ("ROAD", "OFFROAD"):
             self.surface = data["surface"]
         for key in ("four_wheel_drive", "rev_match", "skip_shift_prevention", "handbrake_turn", "headlights",
-                    "left_signal", "right_signal", "hazards", "wipers", "seatbelt", "door_ajar", "parking_brake"):
+                    "left_signal", "right_signal", "hazards", "wipers", "seatbelt", "door_ajar", "parking_brake", "windshield"):
             if isinstance(data.get(key), bool):
                 setattr(self, key, data[key])
         if isinstance(data.get("nitro"), (int, float)):
@@ -994,8 +1026,8 @@ class GameApp:
         actual_speed_kmh = min(MAX_SPEED_KMH, abs(self.speed) * 3.6)
         self.display_speed_kmh = approach(self.display_speed_kmh, actual_speed_kmh, 120.0 * elapsed)
         speed_angle = self.gauge_angle(self.speed_in_units(self.display_speed_kmh), self.speed_gauge_max())
-        self.draw_needle(790, 210, 115, speed_angle, self.c["needle"])
-        self.canvas.create_text(790, 295, text=f"{int(self.speed_in_units(actual_speed_kmh))} {self.speed_unit()}", fill=self.c["text"], font=("Arial", 13, "bold"), tags="dynamic")
+        self.draw_needle(790, 210, 115, speed_angle, "#ff1744")
+        self.canvas.create_text(790, 295, text=f"{int(self.speed_in_units(actual_speed_kmh))} {self.speed_unit()}", fill="#f5f5f5", font=("Arial", 13, "bold"), tags="dynamic")
         self.canvas.create_rectangle(690, 325, 890, 340, fill=self.c["line"], outline=self.c["panel_edge"], width=1, tags="dynamic")
         self.canvas.create_rectangle(690, 325, 690 + 200 * (1.0 - self.clutch_engagement), 340, fill=self.c["amber"], outline="", tags="dynamic")
         self.canvas.create_text(680, 332, text="CLU", anchor="e", fill=self.c["text"], font=("Arial", 8, "bold"), tags="dynamic")
@@ -1068,6 +1100,14 @@ class GameApp:
             ghost_x = center + clamp(self.ghost_delta * 2.0, -150.0, 150.0)
             canvas.create_oval(ghost_x - 12, 210, ghost_x + 12, 234, outline="#b0bec5", width=2, tags="road")
             canvas.create_text(ghost_x, 200, text="GHOST", fill="#b0bec5", font=("Arial", 8, "bold"), tags="road")
+        if self.windshield:
+            frame = "#111418"
+            canvas.create_rectangle(0, 0, width, 10, fill=frame, outline="", tags="road")
+            canvas.create_rectangle(0, height - 10, width, height, fill=frame, outline="", tags="road")
+            canvas.create_polygon(0, 0, 28, 0, 70, height, 0, height, fill=frame, outline="", tags="road")
+            canvas.create_polygon(width, 0, width - 28, 0, width - 70, height, width, height, fill=frame, outline="", tags="road")
+            canvas.create_rectangle(450, 0, 550, 18, fill="#22262b", outline="#9aa3ad", tags="road")
+            canvas.create_text(500, 9, text="BMW M5", fill="#cfd8dc", font=("Arial", 8, "bold"), tags="road")
 
     def update_status(self):
         if self.photo_mode:
@@ -1079,7 +1119,8 @@ class GameApp:
             speed = int(self.speed_in_units(abs(self.speed) * 3.6))
             text = (f"{self.mode} | {self.gear_text(self.gear)} | {speed} {self.speed_unit()} | {int(self.engine_rpm)} RPM | "
                     f"Clutch {clutch} | Ignition {'ON' if self.ignition else 'OFF'} | {self.weather} | {self.surface} | "
-                    "W/S gas/brake, A/D steer, X handbrake, B nitro, I ignition, U units, L lights, H hazards, V wipers, M mode, arrows/drag shift, Home reset")
+                    "W/S gas/brake, A/D steer, X handbrake, B nitro, I ignition, U units, L lights, H hazards, V wipers, "
+                    "F/F11 fullscreen, K windshield, M mode, arrows/drag shift, Home reset")
         self.status.config(text=text)
 
     def animate(self):

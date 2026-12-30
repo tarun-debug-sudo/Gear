@@ -1,6 +1,6 @@
 # Gear
 
-A manual-shifting driving game written in Python with tkinter. The BMW M5 dashboard includes a perspective road, analog gauges, on-screen controls, and optional driving assists.
+A manual-shifting driving game written in Python with tkinter. The BMW M5 dashboard includes a perspective road and windshield, analog gauges, a BMW-style speedometer, on-screen controls, and optional driving assists.
 
 ## Run
 
@@ -8,7 +8,7 @@ A manual-shifting driving game written in Python with tkinter. The BMW M5 dashbo
 python main.py
 ```
 
-Tkinter is required. The car is a BMW M5 profile with a 7000 RPM redline, 7500 RPM limiter, six forward gears, reverse, and a 300 km/h NORMAL/SPORT limit. ECO is limited to 140 km/h.
+Tkinter is required. The car is a BMW M5 profile with a 7000 RPM redline, 7500 RPM limiter, six forward gears, reverse, and a 350 km/h maximum in NORMAL, SPORT, and ULTRA SPORT. ECO is limited to 140 km/h.
 
 ## Controls
 
@@ -19,8 +19,10 @@ Tkinter is required. The car is a BMW M5 profile with a 7000 RPM redline, 7500 R
 - `1`-`6`: forward gears; `R`: reverse; `N`: neutral
 - `X`: handbrake; `B`: nitro while held
 - `I`: ignition start/stop
-- `M`: cycle ECO/NORMAL/SPORT
+- `M`: cycle ECO/NORMAL/SPORT/ULTRA SPORT
 - `U`: switch km/h and mph
+- `F` or `F11`: toggle fullscreen
+- `K`: toggle the windshield
 - `L`: headlights; `,`/`.` : left/right turn signals
 - `H`: hazard lights; `V`: windshield wipers
 - `T`: switch RETRO/MODERN dashboard theme
@@ -29,14 +31,15 @@ Tkinter is required. The car is a BMW M5 profile with a 7000 RPM redline, 7500 R
 - `J`: daily challenge; `G`: ghost recording/playback
 - `Home`: reset the current run
 
-The screen also provides Start/Stop, Ignition, Units, Theme, Brightness, Photo, Options, GAS, BRAKE, CLUTCH, HANDBRAKE, NITRO, gear, light, signal, hazard, wiper, 4WD, rain, off-road, rev-match, skip-shift, save, load, daily, and ghost buttons. The options panel contains seatbelt, door-ajar, parking-brake, and handbrake-turn controls.
+The screen also provides Start/Stop, Ignition, Units, Theme, Brightness, Photo, Fullscreen, Options, GAS, BRAKE, CLUTCH, HANDBRAKE, NITRO, gear, light, signal, hazard, wiper, windshield, 4WD, rain, off-road, rev-match, skip-shift, save, load, daily, and ghost buttons. The options panel contains seatbelt, door-ajar, parking-brake, and handbrake-turn controls.
 
 ## Dashboard and road features
 
-- Analog RPM and speed gauges with digital readouts and a shift light
+- Analog RPM gauge and BMW-style speedometer with digital readouts and a shift light
 - km/h and mph displays
+- Fullscreen toggling and a toggleable windshield frame with animated wipers
 - Ignition-controlled engine start and stop
-- Headlights, blinking turn signals, hazard lights, rain, and animated wipers
+- Headlights, blinking turn signals, hazard lights, and rain
 - Live clock and date
 - Battery, oil, temperature, traction-control, seatbelt, door, parking-brake, and nitro warnings
 - Adjustable dashboard brightness and RETRO/MODERN themes
@@ -46,7 +49,7 @@ The screen also provides Start/Stop, Ignition, Units, Theme, Brightness, Photo, 
 
 - BMW M5-inspired mass, torque curve, gear ratios, final drive, clutch capacity, brakes, drag, and rolling resistance
 - Gradual clutch engagement and slip, engine inertia, idle control, and RPM limiting
-- ECO/NORMAL/SPORT torque, throttle, engine-braking, grip, and speed characteristics
+- ECO/NORMAL/SPORT/ULTRA SPORT torque, throttle, engine-braking, grip, and speed characteristics
 - Rev-match downshifting and optional skip-shift prevention
 - Nitrous boost with a finite rechargeable nitro meter
 - Handbrake braking and optional handbrake-turn handling
