@@ -23,13 +23,20 @@ On-screen controls:
 Keyboard controls:
 - `W`/`S`: throttle/brake
 - Arrow keys: shift through the H-pattern
-- `C` or `Shift`: clutch
+- `C`, `Space`, or `Shift`: clutch
 - `1`-`5`: forward gears
 - `R`: reverse
 - `N`: neutral
 - `Home`: reset
 
 Shift freely below the RPM limit; hold the clutch to shift at 7500 RPM. For quick upshifts, press **Right** for **2→3** and **4→5**. Higher gears allow higher speeds. The redline is 6500 RPM and the maximum is 7500 RPM.
+
+## Realistic physics
+
+- Starts in neutral; hold the clutch to launch in first gear or reverse
+- Engine torque curve, inertia, idle control, and RPM limiter
+- Gradual clutch engagement and slip
+- Gear ratios, final drive, drivetrain efficiency, drag, rolling resistance, and braking
 
 ## Efficient shifting
 

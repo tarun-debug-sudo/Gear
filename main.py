@@ -8,7 +8,25 @@ SHIFT_RPM = 5500.0
 MAX_SPEED_KMH = 240.0
 BACKGROUND = "#000000"
 GEAR_RATIOS = {-1: 3.0, 0: 1.0, 1: 3.5, 2: 2.1, 3: 1.4, 4: 1.0, 5: 0.8}
-GEAR_RPM_FACTOR = 28.0
+VEHICLE_MASS = 1200.0
+WHEEL_RADIUS = 0.32
+FINAL_DRIVE = 3.9
+DRIVETRAIN_EFFICIENCY = 0.9
+ENGINE_INERTIA = 0.18
+CLUTCH_CAPACITY = 350.0
+AIR_DENSITY = 1.2
+DRAG_COEFFICIENT = 0.32
+FRONTAL_AREA = 2.2
+ROLLING_RESISTANCE = 150.0
+BRAKE_FORCE = 10000.0
+TORQUE_CURVE = (
+    (800.0, 70.0),
+    (2000.0, 140.0),
+    (4000.0, 180.0),
+    (5500.0, 165.0),
+    (6500.0, 125.0),
+    (7500.0, 85.0),
+)
 ARROW_GEAR_MOVES = {
     1: {"Right": 3, "Down": 2},
     2: {"Up": 1, "Right": 3},
@@ -22,6 +40,26 @@ ARROW_GEAR_MOVES = {
 
 def clamp(value, minimum, maximum):
     return max(minimum, min(maximum, value))
+
+
+def approach(current, target, maximum_delta):
+    return current + clamp(target - current, -maximum_delta, maximum_delta)
+
+
+def engine_torque(rpm):
+    if rpm <= TORQUE_CURVE[0][0]:
+        return TORQUE_CURVE[0][1]
+    for (low_rpm, low_torque), (high_rpm, high_torque) in zip(
+        TORQUE_CURVE, TORQUE_CURVE[1:]
+    ):
+        if rpm <= high_rpm:
+            fraction = (rpm - low_rpm) / (high_rpm - low_rpm)
+            return low_torque + (high_torque - low_torque) * fraction
+    return TORQUE_CURVE[-1][1]
+
+
+def engine_braking_torque(rpm):
+    return 20.0 + rpm * 0.01
 
 
 class GameApp:
@@ -56,9 +94,12 @@ class GameApp:
             self.root, width=1000, height=700, bg=BACKGROUND, highlightthickness=0
         )
         self.canvas.pack(fill="both", expand=True)
-        self.gear = 1
+        self.gear = 0
         self.speed = 0.0
         self.engine_rpm = IDLE_RPM
+        self.throttle_position = 0.0
+        self.clutch_engagement = 1.0
+        self.limiter_active = False
         self.keys = set()
         self.mouse_clutch = False
         self.dragging_gear = False
@@ -282,7 +323,7 @@ class GameApp:
         return any(name in self.keys for name in names)
 
     def clutch_active(self):
-        return self.mouse_clutch or self.key_down("c", "Shift_L", "Shift_R")
+        return self.mouse_clutch or self.key_down("c", "space", "Shift_L", "Shift_R")
 
     def throttle_active(self):
         return self.key_down("w")
@@ -294,8 +335,14 @@ class GameApp:
         if target == self.gear:
             self.knob_x, self.knob_y = self.gear_positions[target]
             return
-        if target == 0 or self.clutch_active() or self.engine_rpm < MAX_RPM:
-            previous_gear = self.gear
+        previous_gear = self.gear
+        launching = previous_gear == 0 and target != 0 and abs(self.speed) < 1.0
+        can_shift = (
+            target == 0
+            or self.clutch_active()
+            or (not launching and self.engine_rpm < MAX_RPM)
+        )
+        if can_shift:
             previous_rpm = self.engine_rpm
             self.gear = target
             self.knob_x, self.knob_y = self.gear_positions[target]
@@ -310,7 +357,10 @@ class GameApp:
                 self.notify(f"Gear {self.gear_text(target)}")
         else:
             self.knob_x, self.knob_y = self.gear_positions[self.gear]
-            self.notify("Hold CLUTCH at the RPM limit before shifting")
+            if launching:
+                self.notify("Hold CLUTCH to launch")
+            else:
+                self.notify("Hold CLUTCH at the RPM limit before shifting")
 
     def handle_gear_key(self, key):
         if key in ("Left", "Right", "Up", "Down"):
@@ -329,9 +379,12 @@ class GameApp:
         self.request_gear(target)
 
     def reset_game(self):
-        self.gear = 1
+        self.gear = 0
         self.speed = 0.0
         self.engine_rpm = IDLE_RPM
+        self.throttle_position = 0.0
+        self.clutch_engagement = 1.0
+        self.limiter_active = False
         self.keys.clear()
         self.mouse_clutch = False
         self.dragging_gear = False
@@ -387,48 +440,126 @@ class GameApp:
             self.knob_x, self.knob_y = self.gear_positions[self.gear]
         self.update_display()
 
+    def wheel_rpm(self):
+        if self.gear == 0:
+            return 0.0
+        ratio = abs(GEAR_RATIOS.get(self.gear, 1.0))
+        wheel_angular_speed = abs(self.speed) / WHEEL_RADIUS
+        return wheel_angular_speed * ratio * FINAL_DRIVE * 60.0 / (2.0 * math.pi)
+
     def update_physics(self, elapsed):
         previous_rpm = self.engine_rpm
-        throttle = self.throttle_active()
+        throttle_input = self.throttle_active()
         brake = self.brake_active()
-        clutch = self.clutch_active()
-        ratio = GEAR_RATIOS.get(self.gear, 1.0)
-        if clutch or self.gear == 0:
-            target_rpm = IDLE_RPM + (6500.0 if throttle else 0.0)
-            response = 6.0
-        else:
-            target_rpm = max(
-                IDLE_RPM,
-                abs(self.speed) * ratio * GEAR_RPM_FACTOR
-                + (300.0 if throttle else 0.0),
-            )
-            response = 4.0
-        self.engine_rpm += (target_rpm - self.engine_rpm) * (
-            1.0 - math.exp(-response * elapsed)
+        clutch_input = self.clutch_active()
+        self.throttle_position = approach(
+            self.throttle_position, 1.0 if throttle_input else 0.0, 6.0 * elapsed
         )
-        self.engine_rpm = clamp(self.engine_rpm, 0.0, MAX_RPM)
-        acceleration = 0.0
-        if throttle and self.gear != 0 and not clutch and self.engine_rpm < MAX_RPM:
-            direction = 1 if self.gear > 0 else -1
-            acceleration = direction * (30.0 + ratio * 10.0)
-            if time.monotonic() < self.efficient_shift_until:
-                acceleration *= 1.25
-        if brake:
-            if self.speed > 2.0:
-                self.speed -= 120.0 * elapsed
-            elif self.speed < -2.0:
-                self.speed += 120.0 * elapsed
+        target_engagement = 0.0 if clutch_input else 1.0
+        engagement_rate = 5.0 if clutch_input else 2.5
+        self.clutch_engagement = approach(
+            self.clutch_engagement, target_engagement, engagement_rate * elapsed
+        )
+        self.limiter_active = self.engine_rpm >= MAX_RPM - 50.0
+        ratio = abs(GEAR_RATIOS.get(self.gear, 1.0))
+        direction = 1 if self.gear > 0 else -1 if self.gear < 0 else 0
+        wheel_rpm = self.wheel_rpm()
+        drive_force = 0.0
+
+        if self.gear == 0 or self.clutch_engagement < 0.02:
+            if self.limiter_active:
+                throttle_torque = 0.0
             else:
-                self.speed = 0.0
-        elif not throttle:
-            coast = 15.0 if clutch or self.gear == 0 else 8.0
-            if self.speed > 0.0:
-                self.speed = max(0.0, self.speed - coast * elapsed)
-            elif self.speed < 0.0:
-                self.speed = min(0.0, self.speed + coast * elapsed)
-        self.speed += acceleration * elapsed
-        self.speed = clamp(self.speed, -80.0, MAX_SPEED_KMH)
-        if abs(self.speed) < 0.5 and not throttle:
+                throttle_torque = engine_torque(self.engine_rpm) * self.throttle_position
+            idle_torque = clamp((IDLE_RPM - self.engine_rpm) * 2.0, 0.0, 150.0)
+            friction_torque = 10.0 + self.engine_rpm * 0.005
+            net_engine_torque = throttle_torque + idle_torque - friction_torque
+            self.engine_rpm += (
+                net_engine_torque
+                / ENGINE_INERTIA
+                * 60.0
+                / (2.0 * math.pi)
+                * elapsed
+            )
+        elif (
+            self.clutch_engagement > 0.98
+            and wheel_rpm >= IDLE_RPM
+            and abs(self.engine_rpm - wheel_rpm) < 150.0
+        ):
+            self.engine_rpm = wheel_rpm
+            if self.limiter_active:
+                torque = 0.0
+            elif self.throttle_position < 0.02:
+                torque = -engine_braking_torque(self.engine_rpm)
+            else:
+                torque = engine_torque(self.engine_rpm) * self.throttle_position
+            if time.monotonic() < self.efficient_shift_until and torque > 0.0:
+                torque *= 1.2
+            drive_force = (
+                direction
+                * torque
+                * ratio
+                * FINAL_DRIVE
+                * DRIVETRAIN_EFFICIENCY
+                / WHEEL_RADIUS
+            )
+        else:
+            clutch_torque = (
+                CLUTCH_CAPACITY
+                * self.clutch_engagement
+                * math.tanh((self.engine_rpm - wheel_rpm) / 300.0)
+            )
+            if self.limiter_active:
+                throttle_torque = 0.0
+            else:
+                throttle_torque = engine_torque(self.engine_rpm) * self.throttle_position
+            idle_torque = clamp((IDLE_RPM - self.engine_rpm) * 2.0, 0.0, 150.0)
+            friction_torque = 10.0 + self.engine_rpm * 0.005
+            net_engine_torque = (
+                throttle_torque + idle_torque - clutch_torque - friction_torque
+            )
+            self.engine_rpm += (
+                net_engine_torque
+                / ENGINE_INERTIA
+                * 60.0
+                / (2.0 * math.pi)
+                * elapsed
+            )
+            drive_force = (
+                direction
+                * clutch_torque
+                * ratio
+                * FINAL_DRIVE
+                * DRIVETRAIN_EFFICIENCY
+                / WHEEL_RADIUS
+            )
+            if time.monotonic() < self.efficient_shift_until and clutch_torque > 0.0:
+                drive_force *= 1.2
+
+        self.engine_rpm = clamp(self.engine_rpm, 0.0, MAX_RPM)
+        self.limiter_active = self.engine_rpm >= MAX_RPM - 50.0
+        speed = self.speed
+        if abs(speed) > 0.05:
+            drag_force = (
+                0.5
+                * AIR_DENSITY
+                * DRAG_COEFFICIENT
+                * FRONTAL_AREA
+                * speed
+                * abs(speed)
+            )
+            rolling_force = ROLLING_RESISTANCE * (1.0 if speed > 0.0 else -1.0)
+            speed += (drive_force - drag_force - rolling_force) / VEHICLE_MASS * elapsed
+        else:
+            speed += drive_force / VEHICLE_MASS * elapsed
+        if brake:
+            brake_delta = BRAKE_FORCE / VEHICLE_MASS * elapsed
+            if speed > 0.0:
+                speed = max(0.0, speed - brake_delta)
+            elif speed < 0.0:
+                speed = min(0.0, speed + brake_delta)
+        self.speed = clamp(speed, -20.0, MAX_SPEED_KMH / 3.6)
+        if abs(self.speed) < 0.05 and self.throttle_position < 0.05:
             self.speed = 0.0
         if previous_rpm < SHIFT_RPM <= self.engine_rpm:
             self.notify("SHIFT NOW")
@@ -482,12 +613,13 @@ class GameApp:
                 font=("Arial", 10, "bold"),
                 tags="dynamic",
             )
-        speed_kmh = min(MAX_SPEED_KMH, abs(self.speed))
+        speed_kmh = min(MAX_SPEED_KMH, abs(self.speed) * 3.6)
         speed_angle = self.gauge_angle(speed_kmh, MAX_SPEED_KMH)
         self.draw_needle(750, 230, 160, speed_angle, "#90caf9")
-        pressed = self.clutch_active()
+        clutch_travel = 1.0 - self.clutch_engagement
+        pressed = clutch_travel > 0.05
         x0, y0, x1, y1 = self.clutch_rect
-        offset = 10 if pressed else 0
+        offset = 12.0 * clutch_travel
         shadow_color = "#1c1c26" if pressed else "#151515"
         self.canvas.create_oval(
             x0 - 12,
@@ -551,11 +683,11 @@ class GameApp:
             text = self.message
         else:
             clutch = "IN" if self.clutch_active() else "OUT"
-            speed_kmh = int(abs(self.speed))
+            speed_kmh = int(abs(self.speed) * 3.6)
             text = (
                 f"GEAR {self.gear_text(self.gear)} | {speed_kmh} km/h | "
                 f"{int(self.engine_rpm)} RPM | Clutch {clutch} | "
-                "W/S throttle/brake, C/Shift clutch, arrows/drag shift, 1-5/R/N, Home reset"
+                "W/S throttle/brake, C/Space/Shift clutch, arrows/drag shift, 1-5/R/N, Home reset"
             )
         self.status.config(text=text)
 
