@@ -19,7 +19,7 @@ On-screen controls:
 - **CLUTCH** pedal with press shadow/depression effect
 - Top bar: **Reset** and **Quit**; **Start/Stop** is in the on-screen controls
 - Analog shift light: green `SHIFT` near the redline, red `REDLINE` at the limit
-- Car dashboard with gear/clutch readout and BAT/OIL/TEMP/TC warning lights
+- Retro cream-and-brown dashboard with gear/clutch readout and BAT/OIL/TEMP/TC warning lights
 - On-screen Start/Stop, GAS, BRAKE, CLUTCH buttons and N/R/1-6 gear buttons
 - Digital RPM readout plus throttle and clutch meter bars
 

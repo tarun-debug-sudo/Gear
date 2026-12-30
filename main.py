@@ -7,6 +7,13 @@ REDLINE_RPM = 6500.0
 SHIFT_RPM = 5500.0
 MAX_SPEED_KMH = 240.0
 BACKGROUND = "#000000"
+RETRO_PANEL = "#3e2723"
+RETRO_PANEL_EDGE = "#8d6e63"
+RETRO_FACE = "#f5e6c8"
+RETRO_TEXT = "#3e2723"
+RETRO_NEEDLE = "#d84315"
+RETRO_BEZEL = "#a1887f"
+RETRO_AMBER = "#ffb300"
 GEAR_RATIOS = {-1: 3.0, 0: 1.0, 1: 3.5, 2: 2.1, 3: 1.4, 4: 1.0, 5: 0.8, 6: 0.75}
 VEHICLE_MASS = 1200.0
 WHEEL_RADIUS = 0.32
@@ -79,24 +86,24 @@ class GameApp:
         self.root.title("RPM Clutch Challenge")
         self.root.geometry("1000x900")
         self.root.configure(bg=BACKGROUND)
-        bar = tk.Frame(self.root, bg="#1c1c26")
+        bar = tk.Frame(self.root, bg=RETRO_PANEL)
         bar.pack(side="top", fill="x")
         tk.Label(
             bar,
             text="RPM Clutch Challenge",
-            bg="#1c1c26",
-            fg="white",
+            bg=RETRO_PANEL,
+            fg=RETRO_FACE,
             font=("Arial", 12, "bold"),
         ).pack(side="left", padx=6, pady=6)
         tk.Button(
-            bar, text="Reset", command=self.reset_game, bg="#455a64", fg="white"
+            bar, text="Reset", command=self.reset_game, bg=RETRO_BEZEL, fg=RETRO_TEXT
         ).pack(side="left", padx=6, pady=6)
         tk.Button(
-            bar, text="Quit", command=self.quit_all, bg="#444444", fg="white"
+            bar, text="Quit", command=self.quit_all, bg="#6d4c41", fg=RETRO_FACE
         ).pack(side="left", padx=6, pady=6)
         self.create_controls()
         self.status = tk.Label(
-            self.root, bg=BACKGROUND, fg="#ffffff", anchor="w", font=("Arial", 11)
+            self.root, bg=BACKGROUND, fg=RETRO_AMBER, anchor="w", font=("Arial", 11)
         )
         self.status.pack(side="bottom", fill="x")
         self.canvas = tk.Canvas(
@@ -160,8 +167,8 @@ class GameApp:
             cy - radius - 8,
             cx + radius + 8,
             cy + radius + 8,
-            fill="#1c1c26",
-            outline="#454545",
+            fill=RETRO_BEZEL,
+            outline="#d7ccc8",
             width=2,
             tags="static",
         )
@@ -170,8 +177,8 @@ class GameApp:
             cy - radius,
             cx + radius,
             cy + radius,
-            fill=BACKGROUND,
-            outline="#90a4ae",
+            fill=RETRO_FACE,
+            outline=RETRO_PANEL_EDGE,
             width=2,
             tags="static",
         )
@@ -182,9 +189,9 @@ class GameApp:
             outer = self.polar(cx, cy, radius - 6, angle)
             inner = self.polar(cx, cy, radius - (22 if major else 14), angle)
             color = (
-                "#ff5252"
+                "#d32f2f"
                 if redline is not None and value >= redline
-                else "#cfd8dc"
+                else RETRO_TEXT
             )
             self.canvas.create_line(
                 inner[0],
@@ -219,7 +226,7 @@ class GameApp:
                 redline_position[0],
                 redline_position[1],
                 text=f"{redline / 1000:.1f}",
-                fill="#ff5252",
+                fill="#d32f2f",
                 font=("Arial", 8),
                 tags="static",
             )
@@ -230,7 +237,7 @@ class GameApp:
                 maximum_position[0],
                 maximum_position[1],
                 text=f"{maximum / 1000:.1f}",
-                fill="#ff8a80",
+                fill="#b71c1c",
                 font=("Arial", 8),
                 tags="static",
             )
@@ -243,7 +250,7 @@ class GameApp:
                 arc_points.extend(self.polar(cx, cy, radius - 10, angle))
             self.canvas.create_line(
                 *arc_points,
-                fill="#ff5252",
+                fill="#d32f2f",
                 width=4,
                 tags="static",
             )
@@ -251,7 +258,7 @@ class GameApp:
             cx,
             cy + 65,
             text=title,
-            fill="#cfd8dc",
+            fill=RETRO_TEXT,
             font=("Arial", 10, "bold"),
             tags="static",
         )
@@ -271,14 +278,14 @@ class GameApp:
         }
         for x in (left_x, center_x, right_x):
             self.canvas.create_line(
-                x, top_y, x, bottom_y, fill="#37474f", width=3, tags="static"
+                x, top_y, x, bottom_y, fill=RETRO_PANEL_EDGE, width=3, tags="static"
             )
         self.canvas.create_line(
             left_x,
             middle_y,
             right_x,
             middle_y,
-            fill="#37474f",
+            fill=RETRO_PANEL_EDGE,
             width=3,
             tags="static",
         )
@@ -287,7 +294,7 @@ class GameApp:
             bottom_y,
             reverse_x,
             bottom_y,
-            fill="#37474f",
+            fill=RETRO_PANEL_EDGE,
             width=3,
             tags="static",
         )
@@ -302,7 +309,7 @@ class GameApp:
                 label_position[0],
                 label_position[1],
                 text=self.gear_text(gear),
-                fill="#cfd8dc",
+                fill=RETRO_TEXT,
                 font=("Arial", 10, "bold"),
                 tags="static",
             )
@@ -314,8 +321,8 @@ class GameApp:
             55,
             980,
             690,
-            fill="#101018",
-            outline="#37474f",
+            fill=RETRO_PANEL,
+            outline=RETRO_PANEL_EDGE,
             width=2,
             tags="static",
         )
@@ -345,7 +352,7 @@ class GameApp:
             865,
             455,
             text="CLUTCH",
-            fill="#ffffff",
+            fill=RETRO_AMBER,
             font=("Arial", 14, "bold"),
             tags="static",
         )
@@ -353,7 +360,7 @@ class GameApp:
             360,
             680,
             text="DRAG OR USE ARROW KEYS TO SHIFT",
-            fill="#cfd8dc",
+            fill=RETRO_FACE,
             font=("Arial", 10),
             tags="static",
         )
@@ -369,9 +376,9 @@ class GameApp:
             main_row,
             text="Start",
             command=self.toggle_running,
-            bg="#00838f",
-            fg="white",
-            activebackground="#004d40",
+            bg=RETRO_NEEDLE,
+            fg=RETRO_FACE,
+            activebackground="#bf360c",
             font=("Arial", 10, "bold"),
             width=12,
         )
@@ -383,9 +390,9 @@ class GameApp:
                 pedal_row,
                 text=label,
                 width=10,
-                bg="#37474f",
-                fg="white",
-                activebackground="#00838f",
+                bg=RETRO_BEZEL,
+                fg=RETRO_TEXT,
+                activebackground=RETRO_AMBER,
                 font=("Arial", 10, "bold"),
             )
             button.pack(side="left", padx=4, pady=2)
@@ -409,9 +416,9 @@ class GameApp:
                 gear_row,
                 text=label,
                 width=4,
-                bg="#37474f",
-                fg="white",
-                activebackground="#00838f",
+                bg=RETRO_BEZEL,
+                fg=RETRO_TEXT,
+                activebackground=RETRO_AMBER,
                 font=("Arial", 10, "bold"),
                 command=lambda gear=gear: self.request_gear(gear),
             )
@@ -765,8 +772,8 @@ class GameApp:
             cy - 12,
             cx + 12,
             cy + 12,
-            fill="#1c1c26",
-            outline="#90a4ae",
+            fill=RETRO_BEZEL,
+            outline="#d7ccc8",
             width=2,
             tags="dynamic",
         )
@@ -775,21 +782,22 @@ class GameApp:
             cy - 6,
             cx + 6,
             cy + 6,
-            fill="#cfd8dc",
-            outline="#37474f",
+            fill=RETRO_AMBER,
+            outline=RETRO_TEXT,
             width=1,
             tags="dynamic",
         )
 
     def draw_warning_light(self, x, y, label, active):
-        color = "#ff5252" if active else "#37474f"
+        oval_color = "#d32f2f" if active else RETRO_PANEL_EDGE
+        text_color = "#d32f2f" if active else RETRO_TEXT
         self.canvas.create_oval(
             x - 7,
             y - 7,
             x + 7,
             y + 7,
-            fill=color,
-            outline="#90a4ae",
+            fill=oval_color,
+            outline=RETRO_BEZEL,
             width=1,
             tags="dynamic",
         )
@@ -797,7 +805,7 @@ class GameApp:
             x + 14,
             y,
             text=label,
-            fill=color,
+            fill=text_color,
             anchor="w",
             font=("Arial", 9, "bold"),
             tags="dynamic",
@@ -810,7 +818,7 @@ class GameApp:
             500,
             30,
             text=f"SCORE {score} | TIME {format_time(self.run_time)} | BEST {self.best_score}",
-            fill="#cfd8dc",
+            fill=RETRO_AMBER,
             font=("Arial", 12, "bold"),
             tags="dynamic",
         )
@@ -822,7 +830,7 @@ class GameApp:
             650,
             420,
             text=f"GEAR {self.gear_text(self.gear)}",
-            fill="#ffca28",
+            fill=RETRO_AMBER,
             font=("Arial", 24, "bold"),
             tags="dynamic",
         )
@@ -830,7 +838,7 @@ class GameApp:
             650,
             450,
             text="MANUAL",
-            fill="#cfd8dc",
+            fill=RETRO_FACE,
             font=("Arial", 10, "bold"),
             tags="dynamic",
         )
@@ -839,12 +847,12 @@ class GameApp:
             650,
             475,
             text=f"CLUTCH {clutch_text}",
-            fill="#cfd8dc",
+            fill=RETRO_FACE,
             font=("Arial", 10),
             tags="dynamic",
         )
         rpm_angle = self.gauge_angle(self.engine_rpm, MAX_RPM)
-        rpm_color = "#ff5252" if self.engine_rpm >= REDLINE_RPM else "#ffffff"
+        rpm_color = "#d32f2f" if self.engine_rpm >= REDLINE_RPM else RETRO_NEEDLE
         self.draw_needle(250, 230, 160, rpm_angle, rpm_color)
         self.canvas.create_text(
             250,
@@ -859,8 +867,8 @@ class GameApp:
             350,
             350,
             365,
-            fill="#37474f",
-            outline="#90a4ae",
+            fill="#d7ccc8",
+            outline=RETRO_PANEL_EDGE,
             width=1,
             tags="dynamic",
         )
@@ -869,7 +877,7 @@ class GameApp:
             350,
             150 + 200 * self.throttle_position,
             365,
-            fill="#4caf50",
+            fill="#2e7d32",
             outline="",
             tags="dynamic",
         )
@@ -878,7 +886,7 @@ class GameApp:
             357,
             text="THR",
             anchor="e",
-            fill="#cfd8dc",
+            fill=RETRO_TEXT,
             font=("Arial", 8, "bold"),
             tags="dynamic",
         )
@@ -901,7 +909,7 @@ class GameApp:
                 250,
                 435,
                 text="EFFICIENT BOOST",
-                fill="#90caf9",
+                fill=RETRO_FACE,
                 font=("Arial", 10, "bold"),
                 tags="dynamic",
             )
@@ -910,12 +918,12 @@ class GameApp:
             self.display_speed_kmh, actual_speed_kmh, 120.0 * elapsed
         )
         speed_angle = self.gauge_angle(self.display_speed_kmh, MAX_SPEED_KMH)
-        self.draw_needle(750, 230, 160, speed_angle, "#90caf9")
+        self.draw_needle(750, 230, 160, speed_angle, RETRO_NEEDLE)
         self.canvas.create_text(
             750,
             320,
             text=f"{int(actual_speed_kmh)} km/h",
-            fill="#cfd8dc",
+            fill=RETRO_TEXT,
             font=("Arial", 14, "bold"),
             tags="dynamic",
         )
@@ -924,8 +932,8 @@ class GameApp:
             350,
             850,
             365,
-            fill="#37474f",
-            outline="#90a4ae",
+            fill="#d7ccc8",
+            outline=RETRO_PANEL_EDGE,
             width=1,
             tags="dynamic",
         )
@@ -934,7 +942,7 @@ class GameApp:
             350,
             650 + 200 * (1.0 - self.clutch_engagement),
             365,
-            fill="#ffca28",
+            fill=RETRO_AMBER,
             outline="",
             tags="dynamic",
         )
@@ -943,7 +951,7 @@ class GameApp:
             357,
             text="CLU",
             anchor="e",
-            fill="#cfd8dc",
+            fill=RETRO_TEXT,
             font=("Arial", 8, "bold"),
             tags="dynamic",
         )
@@ -970,8 +978,8 @@ class GameApp:
             y1 + offset,
             x0,
             y1 + offset,
-            fill="#37474f",
-            outline="#90a4ae",
+            fill="#6d4c41",
+            outline="#d7ccc8",
             width=3,
             tags="dynamic",
         )
@@ -984,8 +992,8 @@ class GameApp:
             y1 - 15 + offset,
             x0 + 15,
             y1 - 15 + offset,
-            fill="#ffca28" if pressed else "#78909c",
-            outline="#cfd8dc",
+            fill=RETRO_AMBER if pressed else RETRO_BEZEL,
+            outline=RETRO_TEXT,
             width=2,
             tags="dynamic",
         )
@@ -1003,8 +1011,8 @@ class GameApp:
             self.knob_y - 18,
             self.knob_x + 18,
             self.knob_y + 18,
-            fill="#ffca28",
-            outline="#ffffff",
+            fill=RETRO_AMBER,
+            outline=RETRO_TEXT,
             width=2,
             tags="dynamic",
         )
