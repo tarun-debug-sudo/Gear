@@ -77,7 +77,7 @@ class GameApp:
         self.tk = tk
         self.root = tk.Tk()
         self.root.title("RPM Clutch Challenge")
-        self.root.geometry("1000x760")
+        self.root.geometry("1000x900")
         self.root.configure(bg=BACKGROUND)
         bar = tk.Frame(self.root, bg="#1c1c26")
         bar.pack(side="top", fill="x")
@@ -91,19 +91,16 @@ class GameApp:
         tk.Button(
             bar, text="Reset", command=self.reset_game, bg="#455a64", fg="white"
         ).pack(side="left", padx=6, pady=6)
-        self.start_stop_button = tk.Button(
-            bar, text="Start", command=self.toggle_running, bg="#00838f", fg="white"
-        )
-        self.start_stop_button.pack(side="left", padx=6, pady=6)
         tk.Button(
             bar, text="Quit", command=self.quit_all, bg="#444444", fg="white"
         ).pack(side="left", padx=6, pady=6)
+        self.create_controls()
         self.status = tk.Label(
             self.root, bg=BACKGROUND, fg="#ffffff", anchor="w", font=("Arial", 11)
         )
         self.status.pack(side="bottom", fill="x")
         self.canvas = tk.Canvas(
-            self.root, width=1000, height=700, bg=BACKGROUND, highlightthickness=0
+            self.root, width=1000, height=720, bg=BACKGROUND, highlightthickness=0
         )
         self.canvas.pack(fill="both", expand=True)
         self.gear = 0
@@ -117,6 +114,8 @@ class GameApp:
         self.animation_job = None
         self.keys = set()
         self.mouse_clutch = False
+        self.mouse_gas = False
+        self.mouse_brake = False
         self.dragging_gear = False
         self.message = ""
         self.message_until = 0.0
@@ -359,6 +358,74 @@ class GameApp:
             tags="static",
         )
 
+    def create_controls(self):
+        import tkinter as tk
+
+        controls = tk.Frame(self.root, bg=BACKGROUND)
+        controls.pack(side="top", fill="x", padx=6, pady=4)
+        main_row = tk.Frame(controls, bg=BACKGROUND)
+        main_row.pack(side="top", fill="x")
+        self.start_stop_button = tk.Button(
+            main_row,
+            text="Start",
+            command=self.toggle_running,
+            bg="#00838f",
+            fg="white",
+            activebackground="#004d40",
+            font=("Arial", 10, "bold"),
+            width=12,
+        )
+        self.start_stop_button.pack(side="left", padx=4, pady=2)
+        pedal_row = tk.Frame(controls, bg=BACKGROUND)
+        pedal_row.pack(side="top", fill="x")
+        for label, name in (("GAS", "gas"), ("BRAKE", "brake"), ("CLUTCH", "clutch")):
+            button = tk.Button(
+                pedal_row,
+                text=label,
+                width=10,
+                bg="#37474f",
+                fg="white",
+                activebackground="#00838f",
+                font=("Arial", 10, "bold"),
+            )
+            button.pack(side="left", padx=4, pady=2)
+            button.bind(
+                "<ButtonPress-1>", lambda event, name=name: self.press_hold(name)
+            )
+        gear_row = tk.Frame(controls, bg=BACKGROUND)
+        gear_row.pack(side="top", fill="x")
+        gear_buttons = (
+            ("N", 0),
+            ("R", -1),
+            ("1", 1),
+            ("2", 2),
+            ("3", 3),
+            ("4", 4),
+            ("5", 5),
+            ("6", 6),
+        )
+        for label, gear in gear_buttons:
+            button = tk.Button(
+                gear_row,
+                text=label,
+                width=4,
+                bg="#37474f",
+                fg="white",
+                activebackground="#00838f",
+                font=("Arial", 10, "bold"),
+                command=lambda gear=gear: self.request_gear(gear),
+            )
+            button.pack(side="left", padx=2, pady=2)
+
+    def press_hold(self, name):
+        if name == "gas":
+            self.mouse_gas = True
+        elif name == "brake":
+            self.mouse_brake = True
+        elif name == "clutch":
+            self.mouse_clutch = True
+        self.update_display()
+
     def bind_events(self):
         self.canvas.bind("<ButtonPress-1>", self.on_press)
         self.canvas.bind("<B1-Motion>", self.on_motion)
@@ -390,10 +457,10 @@ class GameApp:
         return self.mouse_clutch or self.key_down("c", "space", "Shift_L", "Shift_R")
 
     def throttle_active(self):
-        return self.key_down("w")
+        return self.mouse_gas or self.key_down("w")
 
     def brake_active(self):
-        return self.key_down("s")
+        return self.mouse_brake or self.key_down("s")
 
     def request_gear(self, target):
         if target == self.gear:
@@ -453,6 +520,8 @@ class GameApp:
         self.limiter_active = False
         self.keys.clear()
         self.mouse_clutch = False
+        self.mouse_gas = False
+        self.mouse_brake = False
         self.dragging_gear = False
         self.efficient_shift_until = 0.0
         self.efficient_shifts = 0
@@ -512,8 +581,9 @@ class GameApp:
             self.update_display()
 
     def on_release(self, event):
-        if self.mouse_clutch:
-            self.mouse_clutch = False
+        self.mouse_clutch = False
+        self.mouse_gas = False
+        self.mouse_brake = False
         if self.dragging_gear:
             self.dragging_gear = False
             pointer_x = self.canvas.winfo_pointerx() - self.canvas.winfo_rootx()
@@ -776,6 +846,42 @@ class GameApp:
         rpm_angle = self.gauge_angle(self.engine_rpm, MAX_RPM)
         rpm_color = "#ff5252" if self.engine_rpm >= REDLINE_RPM else "#ffffff"
         self.draw_needle(250, 230, 160, rpm_angle, rpm_color)
+        self.canvas.create_text(
+            250,
+            320,
+            text=f"{int(self.engine_rpm)} RPM",
+            fill=rpm_color,
+            font=("Arial", 14, "bold"),
+            tags="dynamic",
+        )
+        self.canvas.create_rectangle(
+            150,
+            350,
+            350,
+            365,
+            fill="#37474f",
+            outline="#90a4ae",
+            width=1,
+            tags="dynamic",
+        )
+        self.canvas.create_rectangle(
+            150,
+            350,
+            150 + 200 * self.throttle_position,
+            365,
+            fill="#4caf50",
+            outline="",
+            tags="dynamic",
+        )
+        self.canvas.create_text(
+            140,
+            357,
+            text="THR",
+            anchor="e",
+            fill="#cfd8dc",
+            font=("Arial", 8, "bold"),
+            tags="dynamic",
+        )
         if self.engine_rpm >= REDLINE_RPM:
             shift_text, shift_color = "REDLINE", "#ff5252"
         elif self.engine_rpm >= SHIFT_RPM:
@@ -811,6 +917,34 @@ class GameApp:
             text=f"{int(actual_speed_kmh)} km/h",
             fill="#cfd8dc",
             font=("Arial", 14, "bold"),
+            tags="dynamic",
+        )
+        self.canvas.create_rectangle(
+            650,
+            350,
+            850,
+            365,
+            fill="#37474f",
+            outline="#90a4ae",
+            width=1,
+            tags="dynamic",
+        )
+        self.canvas.create_rectangle(
+            650,
+            350,
+            650 + 200 * (1.0 - self.clutch_engagement),
+            365,
+            fill="#ffca28",
+            outline="",
+            tags="dynamic",
+        )
+        self.canvas.create_text(
+            640,
+            357,
+            text="CLU",
+            anchor="e",
+            fill="#cfd8dc",
+            font=("Arial", 8, "bold"),
             tags="dynamic",
         )
         clutch_travel = 1.0 - self.clutch_engagement

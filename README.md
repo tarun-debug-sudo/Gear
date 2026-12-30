@@ -17,9 +17,11 @@ On-screen controls:
 - Detailed analog RPM tachometer with bezel, redline arc, small limit labels, and RPM limiter
 - Analog speedometer with smoothed needle movement and digital km/h readout
 - **CLUTCH** pedal with press shadow/depression effect
-- Top bar: **Start/Stop**, **Reset**, and **Quit**
+- Top bar: **Reset** and **Quit**; **Start/Stop** is in the on-screen controls
 - Analog shift light: green `SHIFT` near the redline, red `REDLINE` at the limit
 - Car dashboard with gear/clutch readout and BAT/OIL/TEMP/TC warning lights
+- On-screen Start/Stop, GAS, BRAKE, CLUTCH buttons and N/R/1-6 gear buttons
+- Digital RPM readout plus throttle and clutch meter bars
 
 Keyboard controls:
 - `W`/`S`: throttle/brake
