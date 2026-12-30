@@ -7,7 +7,7 @@ REDLINE_RPM = 6500.0
 SHIFT_RPM = 5500.0
 MAX_SPEED_KMH = 240.0
 BACKGROUND = "#000000"
-GEAR_RATIOS = {-1: 3.0, 0: 1.0, 1: 3.5, 2: 2.1, 3: 1.4, 4: 1.0, 5: 0.8}
+GEAR_RATIOS = {-1: 3.0, 0: 1.0, 1: 3.5, 2: 2.1, 3: 1.4, 4: 1.0, 5: 0.8, 6: 0.75}
 VEHICLE_MASS = 1200.0
 WHEEL_RADIUS = 0.32
 FINAL_DRIVE = 3.9
@@ -20,20 +20,21 @@ FRONTAL_AREA = 2.2
 ROLLING_RESISTANCE = 150.0
 BRAKE_FORCE = 10000.0
 TORQUE_CURVE = (
-    (800.0, 70.0),
-    (2000.0, 140.0),
-    (4000.0, 180.0),
-    (5500.0, 165.0),
-    (6500.0, 125.0),
-    (7500.0, 85.0),
+    (800.0, 80.0),
+    (2000.0, 160.0),
+    (4000.0, 220.0),
+    (5500.0, 150.0),
+    (6500.0, 100.0),
+    (7500.0, 60.0),
 )
 ARROW_GEAR_MOVES = {
     1: {"Right": 3, "Down": 2},
     2: {"Up": 1, "Right": 3},
-    3: {"Left": 1, "Right": 5, "Down": 0},
-    4: {"Up": 3, "Left": 2, "Right": 5},
-    5: {"Left": 3, "Down": -1},
-    -1: {"Up": 5, "Left": 4},
+    3: {"Left": 1, "Right": 5, "Down": 4},
+    4: {"Up": 3, "Left": 2, "Right": 5, "Down": 0},
+    5: {"Left": 3, "Down": 6},
+    6: {"Up": 5, "Left": 4, "Right": -1},
+    -1: {"Up": 5, "Left": 6},
     0: {"Up": 3, "Down": 4, "Left": 1, "Right": 5},
 }
 
@@ -60,6 +61,12 @@ def engine_torque(rpm):
 
 def engine_braking_torque(rpm):
     return 20.0 + rpm * 0.01
+
+
+def format_time(seconds):
+    minutes = int(seconds // 60)
+    remaining = int(seconds % 60)
+    return f"{minutes:02d}:{remaining:02d}"
 
 
 class GameApp:
@@ -113,6 +120,10 @@ class GameApp:
         self.message = ""
         self.message_until = 0.0
         self.efficient_shift_until = 0.0
+        self.efficient_shifts = 0
+        self.top_speed_kmh = 0.0
+        self.run_time = 0.0
+        self.best_score = 0
         self.clutch_rect = (800, 480, 930, 650)
         self.gear_positions = {}
         self.knob_x = 0.0
@@ -142,6 +153,16 @@ class GameApp:
         title="",
         unit_scale=1,
     ):
+        self.canvas.create_oval(
+            cx - radius - 8,
+            cy - radius - 8,
+            cx + radius + 8,
+            cy + radius + 8,
+            fill="#1c1c26",
+            outline="#454545",
+            width=2,
+            tags="static",
+        )
         self.canvas.create_oval(
             cx - radius,
             cy - radius,
@@ -211,6 +232,19 @@ class GameApp:
                 font=("Arial", 8),
                 tags="static",
             )
+            arc_points = []
+            arc_steps = 24
+            start_angle = self.gauge_angle(redline, maximum)
+            end_angle = self.gauge_angle(maximum, maximum)
+            for index in range(arc_steps + 1):
+                angle = start_angle + (end_angle - start_angle) * index / arc_steps
+                arc_points.extend(self.polar(cx, cy, radius - 10, angle))
+            self.canvas.create_line(
+                *arc_points,
+                fill="#ff5252",
+                width=4,
+                tags="static",
+            )
         self.canvas.create_text(
             cx,
             cy + 65,
@@ -221,7 +255,7 @@ class GameApp:
         )
 
     def draw_gear_pattern(self):
-        left_x, center_x, right_x = 180, 300, 420
+        left_x, center_x, right_x, reverse_x = 180, 300, 420, 540
         top_y, middle_y, bottom_y = 470, 550, 630
         self.gear_positions = {
             1: (left_x, top_y),
@@ -229,7 +263,8 @@ class GameApp:
             3: (center_x, top_y),
             4: (center_x, bottom_y),
             5: (right_x, top_y),
-            -1: (right_x, bottom_y),
+            6: (right_x, bottom_y),
+            -1: (reverse_x, bottom_y),
             0: (center_x, middle_y),
         }
         for x in (left_x, center_x, right_x):
@@ -241,6 +276,15 @@ class GameApp:
             middle_y,
             right_x,
             middle_y,
+            fill="#37474f",
+            width=3,
+            tags="static",
+        )
+        self.canvas.create_line(
+            right_x,
+            bottom_y,
+            reverse_x,
+            bottom_y,
             fill="#37474f",
             width=3,
             tags="static",
@@ -294,7 +338,7 @@ class GameApp:
             tags="static",
         )
         self.canvas.create_text(
-            300,
+            360,
             680,
             text="DRAG OR USE ARROW KEYS TO SHIFT",
             fill="#cfd8dc",
@@ -358,6 +402,7 @@ class GameApp:
                 and target > previous_gear
                 and SHIFT_RPM <= previous_rpm < REDLINE_RPM
             ):
+                self.efficient_shifts += 1
                 self.efficient_shift_until = time.monotonic() + 2.0
                 self.notify("Efficient shift!")
             else:
@@ -397,6 +442,9 @@ class GameApp:
         self.mouse_clutch = False
         self.dragging_gear = False
         self.efficient_shift_until = 0.0
+        self.efficient_shifts = 0
+        self.top_speed_kmh = 0.0
+        self.run_time = 0.0
         self.knob_x, self.knob_y = self.gear_positions[self.gear]
         self.notify("Reset")
         self.update_display()
@@ -409,7 +457,10 @@ class GameApp:
                 self.root.after_cancel(self.animation_job)
                 self.animation_job = None
             self.start_stop_button.config(text="Start")
-            self.notify("Stopped")
+            final_score = self.efficient_shifts * 100 + int(self.top_speed_kmh) * 10
+            if final_score > self.best_score:
+                self.best_score = final_score
+            self.notify(f"Stopped - Score {final_score} | Best {self.best_score}")
         else:
             self.running = True
             self.last_tick = time.monotonic()
@@ -475,6 +526,7 @@ class GameApp:
 
     def update_physics(self, elapsed):
         previous_rpm = self.engine_rpm
+        self.run_time += elapsed
         throttle_input = self.throttle_active()
         brake = self.brake_active()
         clutch_input = self.clutch_active()
@@ -585,6 +637,9 @@ class GameApp:
             elif speed < 0.0:
                 speed = min(0.0, speed + brake_delta)
         self.speed = clamp(speed, -20.0, MAX_SPEED_KMH / 3.6)
+        current_speed_kmh = abs(self.speed) * 3.6
+        if current_speed_kmh > self.top_speed_kmh:
+            self.top_speed_kmh = current_speed_kmh
         if abs(self.speed) < 0.05 and self.throttle_position < 0.05:
             self.speed = 0.0
         if previous_rpm < SHIFT_RPM <= self.engine_rpm:
@@ -597,22 +652,52 @@ class GameApp:
     def draw_needle(self, cx, cy, radius, angle, color):
         tip = self.polar(cx, cy, radius - 25, angle)
         tail = self.polar(cx, cy, 20, angle + 180.0)
+        shadow_tip = self.polar(cx + 3, cy + 3, radius - 25, angle)
+        shadow_tail = self.polar(cx + 3, cy + 3, 20, angle + 180.0)
+        self.canvas.create_line(
+            shadow_tail[0],
+            shadow_tail[1],
+            shadow_tip[0],
+            shadow_tip[1],
+            fill="#000000",
+            width=5,
+            tags="dynamic",
+        )
         self.canvas.create_line(
             tail[0], tail[1], tip[0], tip[1], fill=color, width=3, tags="dynamic"
         )
         self.canvas.create_oval(
-            cx - 10,
-            cy - 10,
-            cx + 10,
-            cy + 10,
-            fill="#37474f",
-            outline="#cfd8dc",
+            cx - 12,
+            cy - 12,
+            cx + 12,
+            cy + 12,
+            fill="#1c1c26",
+            outline="#90a4ae",
             width=2,
+            tags="dynamic",
+        )
+        self.canvas.create_oval(
+            cx - 6,
+            cy - 6,
+            cx + 6,
+            cy + 6,
+            fill="#cfd8dc",
+            outline="#37474f",
+            width=1,
             tags="dynamic",
         )
 
     def update_display(self, elapsed=0.0):
         self.canvas.delete("dynamic")
+        score = self.efficient_shifts * 100 + int(self.top_speed_kmh) * 10
+        self.canvas.create_text(
+            500,
+            30,
+            text=f"SCORE {score} | TIME {format_time(self.run_time)} | BEST {self.best_score}",
+            fill="#cfd8dc",
+            font=("Arial", 12, "bold"),
+            tags="dynamic",
+        )
         rpm_angle = self.gauge_angle(self.engine_rpm, MAX_RPM)
         rpm_color = "#ff5252" if self.engine_rpm >= REDLINE_RPM else "#ffffff"
         self.draw_needle(250, 230, 160, rpm_angle, rpm_color)

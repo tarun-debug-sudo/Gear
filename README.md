@@ -13,8 +13,8 @@ python main.py
 ```
 
 On-screen controls:
-- Drag the H-pattern gear stick or use the arrow keys to select `1`-`5`, `R`, or `N`
-- Analog RPM tachometer with small redline/maximum labels and an RPM limiter
+- Drag the H-pattern gear stick or use the arrow keys to select `1`-`6`, `R`, or `N`
+- Detailed analog RPM tachometer with bezel, redline arc, small limit labels, and RPM limiter
 - Analog speedometer with smoothed needle movement and digital km/h readout
 - **CLUTCH** pedal with press shadow/depression effect
 - Top bar: **Start/Stop**, **Reset**, and **Quit**
@@ -24,12 +24,12 @@ Keyboard controls:
 - `W`/`S`: throttle/brake
 - Arrow keys: shift through the H-pattern
 - `C`, `Space`, or `Shift`: clutch
-- `1`-`5`: forward gears
+- `1`-`6`: forward gears
 - `R`: reverse
 - `N`: neutral
 - `Home`: reset
 
-Shift freely below the RPM limit; hold the clutch to shift at 7500 RPM. For quick upshifts, press **Right** for **2→3** and **4→5**. Higher gears allow higher speeds. The redline is 6500 RPM and the maximum is 7500 RPM.
+Shift freely below the RPM limit; hold the clutch to shift at 7500 RPM. For quick upshifts, press **Right** for **2→3** and **4→5**, and **Down** for **3→4** and **5→6**. Press **Down** again from 4th for neutral. Higher gears allow higher speeds. The redline is 6500 RPM and the maximum is 7500 RPM.
 
 ## Realistic physics
 
@@ -41,3 +41,9 @@ Shift freely below the RPM limit; hold the clutch to shift at 7500 RPM. For quic
 ## Efficient shifting
 
 - Upshift between 5500 and 6500 RPM for an **Efficient shift!** acceleration bonus
+
+## Time trial
+
+- Score = efficient shifts × 100 + top speed × 10
+- The timer runs only while the simulation is started
+- **Stop** saves the best score; **Reset** clears the current run
