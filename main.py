@@ -4,7 +4,6 @@ import time
 IDLE_RPM = 800.0
 MAX_RPM = 7500.0
 REDLINE_RPM = 6500.0
-SHIFT_RPM = 5500.0
 MAX_SPEED_KMH = 240.0
 BACKGROUND = "#000000"
 RETRO_PANEL = "#3e2723"
@@ -44,6 +43,36 @@ ARROW_GEAR_MOVES = {
     6: {"Up": 5, "Left": 4, "Right": -1},
     -1: {"Up": 5, "Left": 6},
     0: {"Up": 3, "Down": 4, "Left": 1, "Right": 5},
+}
+
+DRIVE_MODES = {
+    "ECO": {
+        "torque_factor": 0.7,
+        "throttle_rate": 3.0,
+        "shift_rpm": 3000.0,
+        "top_speed_kmh": 140.0,
+        "engine_brake": 1.4,
+        "grip": 0.9,
+        "color": "#2e7d32",
+    },
+    "NORMAL": {
+        "torque_factor": 1.0,
+        "throttle_rate": 6.0,
+        "shift_rpm": 5500.0,
+        "top_speed_kmh": 240.0,
+        "engine_brake": 1.0,
+        "grip": 1.0,
+        "color": RETRO_AMBER,
+    },
+    "SPORT": {
+        "torque_factor": 1.25,
+        "throttle_rate": 9.0,
+        "shift_rpm": 6300.0,
+        "top_speed_kmh": 240.0,
+        "engine_brake": 0.8,
+        "grip": 1.1,
+        "color": RETRO_NEEDLE,
+    },
 }
 
 
@@ -110,6 +139,7 @@ class GameApp:
             self.root, width=1000, height=720, bg=BACKGROUND, highlightthickness=0
         )
         self.canvas.pack(fill="both", expand=True)
+        self.mode = "NORMAL"
         self.gear = 0
         self.speed = 0.0
         self.display_speed_kmh = 0.0
@@ -140,6 +170,23 @@ class GameApp:
         self.create_display()
         self.bind_events()
         self.last_tick = time.monotonic()
+        self.update_display()
+        self.update_status()
+
+    @property
+    def mode_config(self):
+        return DRIVE_MODES[self.mode]
+
+    def cycle_mode(self):
+        order = list(DRIVE_MODES)
+        self.mode = order[(order.index(self.mode) + 1) % len(order)]
+        config = self.mode_config
+        self.mode_button.config(
+            text=f"MODE: {self.mode}",
+            bg=config["color"],
+            fg="#000000" if self.mode == "NORMAL" else "#ffffff",
+        )
+        self.notify(f"Drive mode: {self.mode}")
         self.update_display()
         self.update_status()
 
@@ -372,6 +419,17 @@ class GameApp:
         controls.pack(side="top", fill="x", padx=6, pady=4)
         main_row = tk.Frame(controls, bg=BACKGROUND)
         main_row.pack(side="top", fill="x")
+        self.mode_button = tk.Button(
+            main_row,
+            text="MODE: NORMAL",
+            command=self.cycle_mode,
+            bg=DRIVE_MODES["NORMAL"]["color"],
+            fg="#000000",
+            activebackground=RETRO_AMBER,
+            font=("Arial", 10, "bold"),
+            width=16,
+        )
+        self.mode_button.pack(side="left", padx=4, pady=2)
         self.start_stop_button = tk.Button(
             main_row,
             text="Start",
@@ -450,6 +508,8 @@ class GameApp:
         if key not in self.keys:
             if key == "Home":
                 self.reset_game()
+            elif key == "m":
+                self.cycle_mode()
             else:
                 self.handle_gear_key(key)
         self.keys.add(key)
@@ -487,7 +547,7 @@ class GameApp:
             if (
                 previous_gear > 0
                 and target > previous_gear
-                and SHIFT_RPM <= previous_rpm < REDLINE_RPM
+                and self.mode_config["shift_rpm"] <= previous_rpm < REDLINE_RPM
             ):
                 self.efficient_shifts += 1
                 self.efficient_shift_until = time.monotonic() + 2.0
@@ -619,11 +679,14 @@ class GameApp:
     def update_physics(self, elapsed):
         previous_rpm = self.engine_rpm
         self.run_time += elapsed
+        mode = self.mode_config
         throttle_input = self.throttle_active()
         brake = self.brake_active()
         clutch_input = self.clutch_active()
         self.throttle_position = approach(
-            self.throttle_position, 1.0 if throttle_input else 0.0, 6.0 * elapsed
+            self.throttle_position,
+            1.0 if throttle_input else 0.0,
+            mode["throttle_rate"] * elapsed,
         )
         target_engagement = 0.0 if clutch_input else 1.0
         engagement_rate = 5.0 if clutch_input else 2.5
@@ -640,7 +703,11 @@ class GameApp:
             if self.limiter_active:
                 throttle_torque = 0.0
             else:
-                throttle_torque = engine_torque(self.engine_rpm) * self.throttle_position
+                throttle_torque = (
+                    engine_torque(self.engine_rpm)
+                    * self.throttle_position
+                    * mode["torque_factor"]
+                )
             idle_torque = clamp((IDLE_RPM - self.engine_rpm) * 2.0, 0.0, 150.0)
             friction_torque = 10.0 + self.engine_rpm * 0.005
             net_engine_torque = throttle_torque + idle_torque - friction_torque
@@ -660,9 +727,15 @@ class GameApp:
             if self.limiter_active:
                 torque = 0.0
             elif self.throttle_position < 0.02:
-                torque = -engine_braking_torque(self.engine_rpm)
+                torque = (
+                    -engine_braking_torque(self.engine_rpm) * mode["engine_brake"]
+                )
             else:
-                torque = engine_torque(self.engine_rpm) * self.throttle_position
+                torque = (
+                    engine_torque(self.engine_rpm)
+                    * self.throttle_position
+                    * mode["torque_factor"]
+                )
             if time.monotonic() < self.efficient_shift_until and torque > 0.0:
                 torque *= 1.2
             drive_force = (
@@ -682,7 +755,11 @@ class GameApp:
             if self.limiter_active:
                 throttle_torque = 0.0
             else:
-                throttle_torque = engine_torque(self.engine_rpm) * self.throttle_position
+                throttle_torque = (
+                    engine_torque(self.engine_rpm)
+                    * self.throttle_position
+                    * mode["torque_factor"]
+                )
             idle_torque = clamp((IDLE_RPM - self.engine_rpm) * 2.0, 0.0, 150.0)
             friction_torque = 10.0 + self.engine_rpm * 0.005
             net_engine_torque = (
@@ -706,7 +783,9 @@ class GameApp:
             if time.monotonic() < self.efficient_shift_until and clutch_torque > 0.0:
                 drive_force *= 1.2
 
-        max_traction_force = TRACTION_CONTROL * VEHICLE_MASS * 9.81
+        max_traction_force = (
+            mode["grip"] * TRACTION_CONTROL * VEHICLE_MASS * 9.81
+        )
         self.traction_control_active = abs(drive_force) > max_traction_force
         if self.traction_control_active:
             drive_force = math.copysign(max_traction_force, drive_force)
@@ -737,13 +816,13 @@ class GameApp:
                 speed = max(0.0, speed - brake_delta)
             elif speed < 0.0:
                 speed = min(0.0, speed + brake_delta)
-        self.speed = clamp(speed, -20.0, MAX_SPEED_KMH / 3.6)
+        self.speed = clamp(speed, -20.0, mode["top_speed_kmh"] / 3.6)
         current_speed_kmh = abs(self.speed) * 3.6
         if current_speed_kmh > self.top_speed_kmh:
             self.top_speed_kmh = current_speed_kmh
         if abs(self.speed) < 0.05 and self.throttle_position < 0.05:
             self.speed = 0.0
-        if previous_rpm < SHIFT_RPM <= self.engine_rpm:
+        if previous_rpm < mode["shift_rpm"] <= self.engine_rpm:
             self.notify("SHIFT NOW")
         if previous_rpm < REDLINE_RPM <= self.engine_rpm:
             self.notify("REDLINE - shift up or press CLUTCH")
@@ -822,6 +901,23 @@ class GameApp:
             font=("Arial", 12, "bold"),
             tags="dynamic",
         )
+        self.canvas.create_rectangle(
+            450,
+            55,
+            550,
+            70,
+            fill=self.mode_config["color"],
+            outline="",
+            tags="dynamic",
+        )
+        self.canvas.create_text(
+            500,
+            62,
+            text=self.mode,
+            fill="#000000" if self.mode == "NORMAL" else "#ffffff",
+            font=("Arial", 9, "bold"),
+            tags="dynamic",
+        )
         self.draw_warning_light(460, 80, "BAT", not self.running)
         self.draw_warning_light(460, 110, "OIL", self.engine_rpm < IDLE_RPM - 100.0)
         self.draw_warning_light(460, 140, "TEMP", self.engine_rpm >= REDLINE_RPM)
@@ -892,7 +988,7 @@ class GameApp:
         )
         if self.engine_rpm >= REDLINE_RPM:
             shift_text, shift_color = "REDLINE", "#ff5252"
-        elif self.engine_rpm >= SHIFT_RPM:
+        elif self.engine_rpm >= self.mode_config["shift_rpm"]:
             shift_text, shift_color = "SHIFT", "#4caf50"
         else:
             shift_text, shift_color = "", BACKGROUND
@@ -1024,9 +1120,9 @@ class GameApp:
             clutch = "IN" if self.clutch_active() else "OUT"
             speed_kmh = int(abs(self.speed) * 3.6)
             text = (
-                f"GEAR {self.gear_text(self.gear)} | {speed_kmh} km/h | "
+                f"MODE {self.mode} | GEAR {self.gear_text(self.gear)} | {speed_kmh} km/h | "
                 f"{int(self.engine_rpm)} RPM | Clutch {clutch} | "
-                "W/S throttle/brake, C/Space/Shift clutch, arrows/drag shift, 1-6/R/N, Home reset"
+                "W/S throttle/brake, C/Space/Shift clutch, M mode, arrows/drag shift, 1-6/R/N, Home reset"
             )
         self.status.config(text=text)
 

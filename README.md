@@ -20,11 +20,13 @@ On-screen controls:
 - Top bar: **Reset** and **Quit**; **Start/Stop** is in the on-screen controls
 - Analog shift light: green `SHIFT` near the redline, red `REDLINE` at the limit
 - Retro cream-and-brown dashboard with gear/clutch readout and BAT/OIL/TEMP/TC warning lights
-- On-screen Start/Stop, GAS, BRAKE, CLUTCH buttons and N/R/1-6 gear buttons
+- On-screen MODE, Start/Stop, GAS, BRAKE, CLUTCH buttons and N/R/1-6 gear buttons
+- ECO/NORMAL/SPORT mode badge on the dashboard
 - Digital RPM readout plus throttle and clutch meter bars
 
 Keyboard controls:
 - `W`/`S`: throttle/brake
+- `M`: cycle ECO/NORMAL/SPORT drive modes
 - Arrow keys: shift through the H-pattern
 - `C`, `Space`, or `Shift`: clutch
 - `1`-`6`: forward gears
@@ -33,6 +35,13 @@ Keyboard controls:
 - `Home`: reset
 
 Shift freely below the RPM limit; hold the clutch to shift at 7500 RPM. For quick upshifts, press **Right** for **2→3** and **4→5**, and **Down** for **3→4** and **5→6**. Press **Down** again from 4th for neutral. Higher gears allow higher speeds. The redline is 6500 RPM and the maximum is 7500 RPM.
+
+## Drive modes
+
+- **ECO:** softer torque, slower throttle response, earlier shift light, and a 140 km/h limit
+- **NORMAL:** balanced torque, response, shift point, and top speed
+- **SPORT:** sharper throttle, more torque, later shift light, and more grip
+- No road or car exterior is rendered; all features stay on the dashboard
 
 ## Realistic physics
 
