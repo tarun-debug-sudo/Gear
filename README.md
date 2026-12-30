@@ -1,62 +1,62 @@
 # Gear
 
-A draggable, realistic involute gear-train simulation written in Python.
+A manual-shifting driving game written in Python with tkinter. The BMW M5 dashboard includes a perspective road, analog gauges, on-screen controls, and optional driving assists.
 
-## RPM Clutch Challenge
-
-`main.py` is a tkinter manual-shifting game with no car or road and a pure black background.
-
-Run it with:
+## Run
 
 ```
 python main.py
 ```
 
-On-screen controls:
-- Drag the H-pattern gear stick or use the arrow keys to select `1`-`6`, `R`, or `N`
-- Detailed analog RPM tachometer with bezel, redline arc, small limit labels, and RPM limiter
-- Analog speedometer with smoothed needle movement and digital km/h readout
-- **CLUTCH** pedal with press shadow/depression effect
-- Top bar: **Reset** and **Quit**; **Start/Stop** is in the on-screen controls
-- Analog shift light: green `SHIFT` near the redline, red `REDLINE` at the limit
-- Retro cream-and-brown dashboard with gear/clutch readout and BAT/OIL/TEMP/TC warning lights
-- On-screen MODE, Start/Stop, GAS, BRAKE, CLUTCH buttons and N/R/1-6 gear buttons
-- ECO/NORMAL/SPORT mode badge on the dashboard
-- Digital RPM readout plus throttle and clutch meter bars
+Tkinter is required. The car is a BMW M5 profile with a 7000 RPM redline, 7500 RPM limiter, six forward gears, reverse, and a 300 km/h NORMAL/SPORT limit. ECO is limited to 140 km/h.
 
-Keyboard controls:
+## Controls
+
 - `W`/`S`: throttle/brake
-- `M`: cycle ECO/NORMAL/SPORT drive modes
-- Arrow keys: shift through the H-pattern
+- `A`/`D`: steering
 - `C`, `Space`, or `Shift`: clutch
-- `1`-`6`: forward gears
-- `R`: reverse
-- `N`: neutral
-- `Home`: reset
+- Arrow keys or dragging the gear knob: H-pattern shifting
+- `1`-`6`: forward gears; `R`: reverse; `N`: neutral
+- `X`: handbrake; `B`: nitro while held
+- `I`: ignition start/stop
+- `M`: cycle ECO/NORMAL/SPORT
+- `U`: switch km/h and mph
+- `L`: headlights; `,`/`.` : left/right turn signals
+- `H`: hazard lights; `V`: windshield wipers
+- `T`: switch RETRO/MODERN dashboard theme
+- `P`: photo mode; press `P` again to exit
+- `O`: open the options panel
+- `J`: daily challenge; `G`: ghost recording/playback
+- `Home`: reset the current run
 
-Shift freely below the RPM limit; hold the clutch to shift at 7500 RPM. For quick upshifts, press **Right** for **2→3** and **4→5**, and **Down** for **3→4** and **5→6**. Press **Down** again from 4th for neutral. Higher gears allow higher speeds. The redline is 6500 RPM and the maximum is 7500 RPM.
+The screen also provides Start/Stop, Ignition, Units, Theme, Brightness, Photo, Options, GAS, BRAKE, CLUTCH, HANDBRAKE, NITRO, gear, light, signal, hazard, wiper, 4WD, rain, off-road, rev-match, skip-shift, save, load, daily, and ghost buttons. The options panel contains seatbelt, door-ajar, parking-brake, and handbrake-turn controls.
 
-## Drive modes
+## Dashboard and road features
 
-- **ECO:** softer torque, slower throttle response, earlier shift light, and a 140 km/h limit
-- **NORMAL:** balanced torque, response, shift point, and top speed
-- **SPORT:** sharper throttle, more torque, later shift light, and more grip
-- No road or car exterior is rendered; all features stay on the dashboard
+- Analog RPM and speed gauges with digital readouts and a shift light
+- km/h and mph displays
+- Ignition-controlled engine start and stop
+- Headlights, blinking turn signals, hazard lights, rain, and animated wipers
+- Live clock and date
+- Battery, oil, temperature, traction-control, seatbelt, door, parking-brake, and nitro warnings
+- Adjustable dashboard brightness and RETRO/MODERN themes
+- Photo mode for a clean dashboard/road view
 
-## Realistic physics
+## Driving features
 
-- Starts in neutral; hold the clutch to launch in first gear or reverse
-- Engine torque curve, inertia, idle control, and RPM limiter
-- Gradual clutch engagement and slip
-- Gear ratios, final drive, drivetrain efficiency, drag, rolling resistance, and braking
-- Traction control and smoothed drive force for efficient acceleration
+- BMW M5-inspired mass, torque curve, gear ratios, final drive, clutch capacity, brakes, drag, and rolling resistance
+- Gradual clutch engagement and slip, engine inertia, idle control, and RPM limiting
+- ECO/NORMAL/SPORT torque, throttle, engine-braking, grip, and speed characteristics
+- Rev-match downshifting and optional skip-shift prevention
+- Nitrous boost with a finite rechargeable nitro meter
+- Handbrake braking and optional handbrake-turn handling
+- Optional four-wheel drive
+- Rain and off-road grip/rolling-resistance effects; off-road speed is limited to 120 km/h
 
-## Efficient shifting
+## Challenges and presets
 
-- Upshift between 5500 and 6500 RPM for an **Efficient shift!** acceleration bonus
-
-## Time trial
-
-- Score = efficient shifts × 100 + top speed × 10
-- The timer runs only while the simulation is started
-- **Stop** saves the best score; **Reset** clears the current run
+- Achievement tracking for first drive, efficient shifting, speed, nitro, rain, off-road, daily challenges, and ghost runs
+- Date-seeded daily speed and efficient-shift goals
+- Ghost recording and playback with distance-delta display
+- JSON save/load driving presets through file dialogs
+- Score = efficient shifts × 100 + top speed × 10; Stop saves the best score
