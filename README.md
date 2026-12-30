@@ -36,6 +36,7 @@ The screen also provides Start/Stop, Ignition, Units, Theme, Brightness, Photo, 
 ## Dashboard and road features
 
 - City buildings with lit windows, sidewalks, streetlights, traffic lights, and moving traffic cars
+- Cached static city artwork for faster rendering; only dynamic road, traffic, and dashboard items redraw each frame
 - Visible BMW player car that rotates and shifts with A/D or on-screen steering
 - Analog RPM gauge and BMW-style speedometer with digital readouts and a shift light
 - km/h and mph displays

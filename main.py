@@ -102,6 +102,7 @@ class GameApp:
         self.theme_name, self.brightness = "RETRO", 1.0
         self.c = self.make_palette()
         self.road_c = THEMES[self.theme_name]
+        self.city_ready = False
         self.mode, self.gear = "NORMAL", 0
         self.speed = self.distance = self.heading = self.steering = 0.0
         self.display_speed_kmh = 0.0
@@ -268,6 +269,7 @@ class GameApp:
     def apply_theme(self):
         self.c = self.make_palette()
         self.road_c = THEMES[self.theme_name]
+        self.city_ready = False
         self.root.configure(bg=self.c["background"])
         self.top_bar.configure(bg=self.c["panel"])
         self.controls.configure(bg=self.c["background"])
@@ -1079,9 +1081,12 @@ class GameApp:
         c = self.road_c
         width, height, horizon = 1000, 250, 65
         center = 500 + clamp(self.heading * 100.0, -80.0, 80.0)
-        canvas.create_rectangle(0, 0, width, height, fill=c["sky"], outline="", tags="road")
-        canvas.create_rectangle(0, horizon, width, height, fill="#26332d", outline="", tags="road")
-        self.draw_city(canvas, width, height, horizon, center)
+        if not self.city_ready:
+            canvas.delete("city")
+            canvas.create_rectangle(0, 0, width, height, fill=c["sky"], outline="", tags="city")
+            canvas.create_rectangle(0, horizon, width, height, fill="#26332d", outline="", tags="city")
+            self.draw_city(canvas, width, height, horizon, center)
+            self.city_ready = True
         road_color = "#6d4c41" if self.surface == "OFFROAD" else c["road"]
         top_half, bottom_half = 30.0, 400.0
         canvas.create_polygon(center - top_half, horizon, center + top_half, horizon, center + bottom_half, height, center - bottom_half, height, fill=road_color, outline=c["line"], tags="road")
@@ -1141,14 +1146,14 @@ class GameApp:
         for index in range(18):
             x = index * 58 - 20
             building_height = 25 + (index * 37) % 55
-            canvas.create_rectangle(x, horizon - building_height, x + 50, horizon, fill="#26333d", outline="#46535e", tags="road")
+            canvas.create_rectangle(x, horizon - building_height, x + 50, horizon, fill="#26333d", outline="#46535e", tags="city")
             for row in range(2):
                 for column in range(3):
                     window_x = x + 7 + column * 14
                     window_y = horizon - building_height + 8 + row * 14
                     if window_y + 6 < horizon:
                         color = "#ffca28" if (index + row + column) % 4 == 0 else "#58717e"
-                        canvas.create_rectangle(window_x, window_y, window_x + 5, window_y + 6, fill=color, outline="", tags="road")
+                        canvas.create_rectangle(window_x, window_y, window_x + 5, window_y + 6, fill=color, outline="", tags="city")
         for side in (-1, 1):
             for index in reversed(range(5)):
                 depth = 0.12 + index * 0.17
@@ -1163,8 +1168,8 @@ class GameApp:
                     x0, x1 = inner_x - building_width, inner_x
                 y0, y1 = base_y - building_height, base_y + 8
                 color = ("#26343f", "#35424b", "#1f2a33")[index % 3]
-                canvas.create_rectangle(x0, y0, x1, y1, fill=color, outline="#52616b", width=2, tags="road")
-                canvas.create_rectangle(x0 + 5, y0 - 6, x1 - 5, y0, fill="#18232b", outline="#52616b", tags="road")
+                canvas.create_rectangle(x0, y0, x1, y1, fill=color, outline="#52616b", width=2, tags="city")
+                canvas.create_rectangle(x0 + 5, y0 - 6, x1 - 5, y0, fill="#18232b", outline="#52616b", tags="city")
                 columns = 3 if building_width > 65 else 2
                 for row in range(3):
                     for column in range(columns):
@@ -1172,10 +1177,10 @@ class GameApp:
                         window_y = y0 + 12 + row * 18
                         if window_x + 7 < x1 - 5 and window_y + 8 < y1 - 5:
                             window_color = "#ffca28" if (index + row + column + (side == 1)) % 4 == 0 else "#6f8794"
-                            canvas.create_rectangle(window_x, window_y, window_x + 7, window_y + 8, fill=window_color, outline="", tags="road")
+                            canvas.create_rectangle(window_x, window_y, window_x + 7, window_y + 8, fill=window_color, outline="", tags="city")
                 if index % 2 == 0:
                     antenna_x = (x0 + x1) / 2
-                    canvas.create_line(antenna_x, y0 - 6, antenna_x, y0 - 20, fill="#87949e", width=1, tags="road")
+                    canvas.create_line(antenna_x, y0 - 6, antenna_x, y0 - 20, fill="#87949e", width=1, tags="city")
 
     def draw_traffic(self, canvas, width, height, horizon, center):
         for depth in (0.25, 0.5, 0.75):
