@@ -420,7 +420,7 @@ class GameApp:
             if key in moves:
                 self.request_gear(moves[key])
             return
-        if key in "12345":
+        if key in "123456":
             target = int(key)
         elif key == "r":
             target = -1
@@ -809,7 +809,7 @@ class GameApp:
             text = (
                 f"GEAR {self.gear_text(self.gear)} | {speed_kmh} km/h | "
                 f"{int(self.engine_rpm)} RPM | Clutch {clutch} | "
-                "W/S throttle/brake, C/Space/Shift clutch, arrows/drag shift, 1-5/R/N, Home reset"
+                "W/S throttle/brake, C/Space/Shift clutch, arrows/drag shift, 1-6/R/N, Home reset"
             )
         self.status.config(text=text)
 
