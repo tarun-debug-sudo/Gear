@@ -1,6 +1,6 @@
 # Gear
 
-A manual-shifting driving game written in Python with tkinter. The BMW M5 dashboard includes a perspective road, a detailed windshield, analog gauges, a BMW-style speedometer, on-screen controls, and optional driving assists. It starts in fullscreen when the platform supports it.
+A manual-shifting driving game written in Python with tkinter. The BMW M5 dashboard includes a city road with buildings, traffic, a turnable player car, a detailed windshield, analog gauges, a BMW-style speedometer, on-screen controls, and optional driving assists. It starts in fullscreen when the platform supports it.
 
 ## Run
 
@@ -13,7 +13,7 @@ Tkinter is required. The car is a BMW M5 profile with a 7000 RPM redline, 7500 R
 ## Controls
 
 - `W`/`S`: throttle/brake
-- `A`/`D`: steering
+- `A`/`D` or the on-screen `LEFT`/`RIGHT` buttons: steer and turn the player car
 - `C`, `Space`, or `Shift`: clutch
 - Arrow keys or dragging the gear knob: H-pattern shifting
 - `1`-`6`: forward gears; `R`: reverse; `N`: neutral
@@ -31,10 +31,12 @@ Tkinter is required. The car is a BMW M5 profile with a 7000 RPM redline, 7500 R
 - `J`: daily challenge; `G`: ghost recording/playback
 - `Home`: reset the current run
 
-The screen also provides Start/Stop, Ignition, Units, Theme, Brightness, Photo, Fullscreen, Options, GAS, BRAKE, CLUTCH, HANDBRAKE, NITRO, gear, light, signal, hazard, wiper, windshield, 4WD, rain, off-road, rev-match, skip-shift, save, load, daily, and ghost buttons. The options panel contains seatbelt, door-ajar, parking-brake, and handbrake-turn controls.
+The screen also provides Start/Stop, Ignition, Units, Theme, Brightness, Photo, Fullscreen, Options, GAS, BRAKE, CLUTCH, HANDBRAKE, NITRO, LEFT/RIGHT steering, gear, light, signal, hazard, wiper, windshield, 4WD, rain, off-road, rev-match, skip-shift, save, load, daily, and ghost buttons. The options panel contains seatbelt, door-ajar, parking-brake, and handbrake-turn controls.
 
 ## Dashboard and road features
 
+- City buildings with lit windows, sidewalks, streetlights, traffic lights, and moving traffic cars
+- Visible BMW player car that rotates and shifts with A/D or on-screen steering
 - Analog RPM gauge and BMW-style speedometer with digital readouts and a shift light
 - km/h and mph displays
 - Startup fullscreen with F/F11 toggling and a detailed windshield with A-pillars, mirror, reflections, wiper rests, rain droplets, and animated wipers
