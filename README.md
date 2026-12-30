@@ -1,6 +1,6 @@
 # Gear
 
-A manual-shifting driving game written in Python with tkinter. The BMW M5 dashboard includes a perspective road and windshield, analog gauges, a BMW-style speedometer, on-screen controls, and optional driving assists.
+A manual-shifting driving game written in Python with tkinter. The BMW M5 dashboard includes a perspective road, a detailed windshield, analog gauges, a BMW-style speedometer, on-screen controls, and optional driving assists. It starts in fullscreen when the platform supports it.
 
 ## Run
 
@@ -21,7 +21,7 @@ Tkinter is required. The car is a BMW M5 profile with a 7000 RPM redline, 7500 R
 - `I`: ignition start/stop
 - `M`: cycle ECO/NORMAL/SPORT/ULTRA SPORT
 - `U`: switch km/h and mph
-- `F` or `F11`: toggle fullscreen
+- `F` or `F11`: toggle fullscreen (enabled at startup)
 - `K`: toggle the windshield
 - `L`: headlights; `,`/`.` : left/right turn signals
 - `H`: hazard lights; `V`: windshield wipers
@@ -37,7 +37,7 @@ The screen also provides Start/Stop, Ignition, Units, Theme, Brightness, Photo, 
 
 - Analog RPM gauge and BMW-style speedometer with digital readouts and a shift light
 - km/h and mph displays
-- Fullscreen toggling and a toggleable windshield frame with animated wipers
+- Startup fullscreen with F/F11 toggling and a detailed windshield with A-pillars, mirror, reflections, wiper rests, rain droplets, and animated wipers
 - Ignition-controlled engine start and stop
 - Headlights, blinking turn signals, hazard lights, and rain
 - Live clock and date

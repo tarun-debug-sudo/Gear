@@ -128,7 +128,7 @@ class GameApp:
         self.seatbelt = True
         self.nitro = 100.0
         self.photo_mode = self.options_open = False
-        self.fullscreen = False
+        self.fullscreen = True
         self.achievements = []
         self.daily_challenge, self.daily_goal, self.daily_completed = False, None, False
         self.ghost_enabled = self.ghost_recording = False
@@ -155,6 +155,10 @@ class GameApp:
         self.canvas.grid(row=4, column=0, sticky="ew")
         self.status = tk.Label(self.root, bg=self.c["background"], fg=self.c["amber"], anchor="w", font=("Arial", 10))
         self.status.grid(row=5, column=0, sticky="ew")
+        try:
+            self.root.attributes("-fullscreen", True)
+        except self.tk.TclError:
+            self.fullscreen = False
         self.create_display()
         self.bind_events()
         self.refresh_controls()
@@ -1101,13 +1105,41 @@ class GameApp:
             canvas.create_oval(ghost_x - 12, 210, ghost_x + 12, 234, outline="#b0bec5", width=2, tags="road")
             canvas.create_text(ghost_x, 200, text="GHOST", fill="#b0bec5", font=("Arial", 8, "bold"), tags="road")
         if self.windshield:
-            frame = "#111418"
-            canvas.create_rectangle(0, 0, width, 10, fill=frame, outline="", tags="road")
-            canvas.create_rectangle(0, height - 10, width, height, fill=frame, outline="", tags="road")
-            canvas.create_polygon(0, 0, 28, 0, 70, height, 0, height, fill=frame, outline="", tags="road")
-            canvas.create_polygon(width, 0, width - 28, 0, width - 70, height, width, height, fill=frame, outline="", tags="road")
-            canvas.create_rectangle(450, 0, 550, 18, fill="#22262b", outline="#9aa3ad", tags="road")
-            canvas.create_text(500, 9, text="BMW M5", fill="#cfd8dc", font=("Arial", 8, "bold"), tags="road")
+            self.draw_windshield(canvas, width, height)
+
+    def draw_windshield(self, canvas, width, height):
+        frame = "#0b0e11"
+        trim = "#46515a"
+        glass = "#718894"
+        canvas.create_polygon(
+            42, 14, width - 42, 14, width - 92, height - 18, 92, height - 18,
+            fill="", outline=trim, width=3, tags="road"
+        )
+        canvas.create_rectangle(0, 0, width, 14, fill=frame, outline="", tags="road")
+        canvas.create_rectangle(0, height - 18, width, height, fill=frame, outline="", tags="road")
+        canvas.create_polygon(0, 0, 48, 0, 108, height, 0, height, fill=frame, outline="", tags="road")
+        canvas.create_polygon(width, 0, width - 48, 0, width - 108, height, width, height, fill=frame, outline="", tags="road")
+        canvas.create_line(48, 14, 108, height - 18, fill="#65737d", width=2, tags="road")
+        canvas.create_line(width - 48, 14, width - 108, height - 18, fill="#65737d", width=2, tags="road")
+        canvas.create_polygon(65, 16, 300, 16, 282, 34, 78, 34, fill="#20262b", outline=trim, width=1, tags="road")
+        canvas.create_polygon(width - 65, 16, width - 300, 16, width - 282, 34, width - 78, 34, fill="#20262b", outline=trim, width=1, tags="road")
+        canvas.create_line(500, 14, 500, 31, fill=trim, width=4, tags="road")
+        canvas.create_rectangle(455, 29, 545, 49, fill="#11171c", outline="#87949e", width=2, tags="road")
+        canvas.create_rectangle(463, 33, 537, 44, fill="#354652", outline="", tags="road")
+        canvas.create_text(500, 38, text="BMW", fill="#cfd8dc", font=("Arial", 7, "bold"), tags="road")
+        canvas.create_line(145, 38, 100, 205, fill=glass, width=2, tags="road")
+        canvas.create_line(174, 38, 129, 205, fill="#405661", width=1, tags="road")
+        canvas.create_line(width - 145, 38, width - 100, 205, fill=glass, width=2, tags="road")
+        canvas.create_line(width - 174, 38, width - 129, 205, fill="#405661", width=1, tags="road")
+        canvas.create_polygon(90, height - 18, width - 90, height - 18, width - 130, height - 5, 130, height - 5, fill="#1b2126", outline=trim, width=1, tags="road")
+        if not self.wipers:
+            canvas.create_line(165, height - 25, 405, height - 45, fill="#080a0c", width=4, tags="road")
+            canvas.create_line(width - 165, height - 25, width - 405, height - 45, fill="#080a0c", width=4, tags="road")
+        if self.weather == "RAIN":
+            for index in range(14):
+                x = 120 + (index * 67) % 760
+                y = 45 + (index * 37) % 150
+                canvas.create_oval(x, y, x + 3, y + 7, fill="#9fc5d8", outline="", tags="road")
 
     def update_status(self):
         if self.photo_mode:
