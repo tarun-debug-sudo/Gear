@@ -83,6 +83,10 @@ class GameApp:
         tk.Button(
             bar, text="Reset", command=self.reset_game, bg="#455a64", fg="white"
         ).pack(side="left", padx=6, pady=6)
+        self.start_stop_button = tk.Button(
+            bar, text="Start", command=self.toggle_running, bg="#00838f", fg="white"
+        )
+        self.start_stop_button.pack(side="left", padx=6, pady=6)
         tk.Button(
             bar, text="Quit", command=self.quit_all, bg="#444444", fg="white"
         ).pack(side="left", padx=6, pady=6)
@@ -96,10 +100,13 @@ class GameApp:
         self.canvas.pack(fill="both", expand=True)
         self.gear = 0
         self.speed = 0.0
+        self.display_speed_kmh = 0.0
         self.engine_rpm = IDLE_RPM
         self.throttle_position = 0.0
         self.clutch_engagement = 1.0
         self.limiter_active = False
+        self.running = False
+        self.animation_job = None
         self.keys = set()
         self.mouse_clutch = False
         self.dragging_gear = False
@@ -381,6 +388,7 @@ class GameApp:
     def reset_game(self):
         self.gear = 0
         self.speed = 0.0
+        self.display_speed_kmh = 0.0
         self.engine_rpm = IDLE_RPM
         self.throttle_position = 0.0
         self.clutch_engagement = 1.0
@@ -391,6 +399,24 @@ class GameApp:
         self.efficient_shift_until = 0.0
         self.knob_x, self.knob_y = self.gear_positions[self.gear]
         self.notify("Reset")
+        self.update_display()
+        self.update_status()
+
+    def toggle_running(self):
+        if self.running:
+            self.running = False
+            if self.animation_job is not None:
+                self.root.after_cancel(self.animation_job)
+                self.animation_job = None
+            self.start_stop_button.config(text="Start")
+            self.notify("Stopped")
+        else:
+            self.running = True
+            self.last_tick = time.monotonic()
+            self.start_stop_button.config(text="Stop")
+            self.notify("Started")
+            self.animation_job = self.root.after(33, self.animate)
+        self.update_status()
 
     def notify(self, text):
         self.message = text
@@ -585,7 +611,7 @@ class GameApp:
             tags="dynamic",
         )
 
-    def update_display(self):
+    def update_display(self, elapsed=0.0):
         self.canvas.delete("dynamic")
         rpm_angle = self.gauge_angle(self.engine_rpm, MAX_RPM)
         rpm_color = "#ff5252" if self.engine_rpm >= REDLINE_RPM else "#ffffff"
@@ -613,9 +639,20 @@ class GameApp:
                 font=("Arial", 10, "bold"),
                 tags="dynamic",
             )
-        speed_kmh = min(MAX_SPEED_KMH, abs(self.speed) * 3.6)
-        speed_angle = self.gauge_angle(speed_kmh, MAX_SPEED_KMH)
+        actual_speed_kmh = min(MAX_SPEED_KMH, abs(self.speed) * 3.6)
+        self.display_speed_kmh = approach(
+            self.display_speed_kmh, actual_speed_kmh, 120.0 * elapsed
+        )
+        speed_angle = self.gauge_angle(self.display_speed_kmh, MAX_SPEED_KMH)
         self.draw_needle(750, 230, 160, speed_angle, "#90caf9")
+        self.canvas.create_text(
+            750,
+            320,
+            text=f"{int(actual_speed_kmh)} km/h",
+            fill="#cfd8dc",
+            font=("Arial", 14, "bold"),
+            tags="dynamic",
+        )
         clutch_travel = 1.0 - self.clutch_engagement
         pressed = clutch_travel > 0.05
         x0, y0, x1, y1 = self.clutch_rect
@@ -692,19 +729,24 @@ class GameApp:
         self.status.config(text=text)
 
     def animate(self):
+        if not self.running:
+            return
         now = time.monotonic()
         elapsed = min(now - self.last_tick, 0.05)
         self.last_tick = now
         self.update_physics(elapsed)
-        self.update_display()
+        self.update_display(elapsed)
         self.update_status()
-        self.root.after(33, self.animate)
+        self.animation_job = self.root.after(33, self.animate)
 
     def quit_all(self):
+        self.running = False
+        if self.animation_job is not None:
+            self.root.after_cancel(self.animation_job)
+            self.animation_job = None
         self.root.destroy()
 
     def run(self):
-        self.animate()
         self.root.mainloop()
 
 

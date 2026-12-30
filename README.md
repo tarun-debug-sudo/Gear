@@ -15,9 +15,9 @@ python main.py
 On-screen controls:
 - Drag the H-pattern gear stick or use the arrow keys to select `1`-`5`, `R`, or `N`
 - Analog RPM tachometer with small redline/maximum labels and an RPM limiter
-- Analog speedometer
+- Analog speedometer with smoothed needle movement and digital km/h readout
 - **CLUTCH** pedal with press shadow/depression effect
-- Top bar: **Reset** and **Quit**
+- Top bar: **Start/Stop**, **Reset**, and **Quit**
 - Analog shift light: green `SHIFT` near the redline, red `REDLINE` at the limit
 
 Keyboard controls:
